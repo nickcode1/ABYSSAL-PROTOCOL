@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CollisionWorld } from '../core/Collision';
 import { CELL, CHUNKS, type ChunkId } from '../data/maps';
 import { Level } from './Level';
+import type { LightSource } from './LightPool';
 
 /**
  * The whole station: every chunk (Atrium, wings) built at its offset in one
@@ -39,6 +40,11 @@ export class Station {
     const r = Math.round(p.z / CELL);
     for (const l of this.levels) if (l.cell(c - l.offC, r - l.offR) !== ' ') return l;
     return null;
+  }
+
+  /** Every light emitter in every wing (fed to the shared LightPool). */
+  get lightSources(): LightSource[] {
+    return this.levels.flatMap((l) => l.lightSources);
   }
 
   bounds(): THREE.Box2 {

@@ -9,6 +9,8 @@ export interface Settings {
   scanlines: boolean;
   /** Real-time shadow maps (blob shadows always remain). */
   shadows: boolean;
+  /** Lamp / screen glow (bloom post pass). */
+  bloom: boolean;
   showFps: boolean;
   volume: number;
 }
@@ -16,7 +18,7 @@ export interface Settings {
 export const RESOLUTION_LABEL: Record<Resolution, string> = { retro: 'RETRO 360P', crisp: 'CRISP 540P', native: 'NATIVE' };
 
 const KEY = 'abyssal.settings.v2';
-const DEFAULTS: Settings = { resolution: 'retro', dither: true, scanlines: true, shadows: true, showFps: false, volume: 0.8 };
+const DEFAULTS: Settings = { resolution: 'retro', dither: true, scanlines: true, shadows: true, bloom: true, showFps: false, volume: 0.8 };
 
 export function loadSettings(): Settings {
   try {

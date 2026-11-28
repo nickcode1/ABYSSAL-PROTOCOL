@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { PixelTextureGenerator as Pix } from '../graphics/PixelTextureGenerator';
 import { STAGES, type ToastKind } from '../state/GameState';
 import { $ } from './dom';
+import { portrait } from './portraits';
 
 export interface ToolSlot {
   name: string;
@@ -11,7 +12,6 @@ export interface ToolSlot {
 
 const MAX_TOASTS = 2;
 const OBJECTIVE_QUIET_AFTER = 7;
-const WHEEL_SHOW = 1.6;
 
 /**
  * Heads-up display, built to stay out of the way: elements appear when they
@@ -27,14 +27,13 @@ export class Hud {
   private stageLabel = $('stage-label');
   private dossierNew = $('dossier-new');
   private dossierChip = $('dossier-chip');
-  private toolIcon = $<HTMLImageElement>('tool-icon');
-  private toolName = $('tool-name');
-  private toolWheel = $('tool-wheel');
+  private toolSlots = $('tool-slots');
+  private lampSlot = $('lamp-slot');
   private vO2 = $('v-o2');
   private vSuit = $('v-suit');
   private o2Fill = $('o2-fill');
   private suitFill = $('suit-fill');
-  private lampOff = $('lamp-off');
+  private mapArea = $('map-area');
   private toasts = $('toasts');
   private hint = $('hint');
   private fps = $('fps');
@@ -46,7 +45,6 @@ export class Hud {
   private vw = window.innerWidth;
   private vh = window.innerHeight;
   private objectiveAge = 0;
-  private wheelTimer = 0;
   private stageTimer = 0;
   private dossierTimer = 0;
   private lastVitals = '';
@@ -56,6 +54,16 @@ export class Hud {
     const root = document.documentElement.style;
     root.setProperty('--cursor', `url(${Pix.icon('cursor')})`);
     root.setProperty('--cursor-scan', `url(${Pix.icon('cursorScan')})`);
+    ($('hud-portrait') as HTMLImageElement).src = portrait('vance');
+    ($('icon-heart') as HTMLImageElement).src = Pix.icon('heart');
+    ($('icon-o2') as HTMLImageElement).src = Pix.icon('o2');
+    ($('icon-lamp') as HTMLImageElement).src = Pix.icon('lamp');
+    ($('icon-dossier') as HTMLImageElement).src = Pix.icon('dossier');
+  }
+
+  /** Name of the wing under the minimap. */
+  setArea(name: string): void {
+    if (this.mapArea.textContent !== name) this.mapArea.textContent = name;
   }
 
   /** On-screen size of the game canvas (it can overhang the window by < 1 game pixel). */
@@ -77,8 +85,6 @@ export class Hud {
   tick(dt: number): void {
     this.objectiveAge += dt;
     this.objective.classList.toggle('quiet', this.objectiveAge > OBJECTIVE_QUIET_AFTER);
-    this.wheelTimer -= dt;
-    this.toolWheel.classList.toggle('show', this.wheelTimer > 0);
     this.stageTimer -= dt;
     this.station.classList.toggle('alert', this.stageTimer > 0);
     this.dossierTimer -= dt;
@@ -115,27 +121,24 @@ export class Hud {
   }
 
   setVitals(o2: number, suit: number, lamp: boolean): void {
-    // Bars only appear when they aren't full — nothing to report otherwise.
+    // Suit integrity is always shown (it's your health); O₂ only appears when it's being drained.
     const key = `${Math.round(o2)}|${Math.round(suit)}|${lamp}`;
     if (key === this.lastVitals) return;
     this.lastVitals = key;
     this.vO2.classList.toggle('hidden', o2 >= 99.5);
-    this.vSuit.classList.toggle('hidden', suit >= 99.5);
+    this.vSuit.classList.toggle('low', suit < 30);
     this.o2Fill.style.width = `${o2}%`;
     this.suitFill.style.width = `${suit}%`;
-    this.lampOff.classList.toggle('hidden', lamp);
+    this.lampSlot.classList.toggle('off', !lamp);
   }
 
-  /** Shows the equipped tool; the full wheel (owned tools only) appears briefly when switching. */
+  /** Owned tools as small icon slots under the vitals; the active one is outlined, and pulses when switched. */
   setTools(slots: ToolSlot[], active: number, announce = false): void {
-    const cur = slots[active];
-    this.toolIcon.src = Pix.icon(cur.icon);
-    this.toolName.textContent = cur.name;
-    const owned = slots.map((s, i) => ({ s, i })).filter((x) => x.s.owned);
-    this.toolWheel.innerHTML = owned
-      .map(({ s, i }) => `<div class="wheel-slot ${i === active ? 'active' : ''}"><img src="${Pix.icon(s.icon)}" alt="" /><span>${i + 1}</span></div>`)
+    this.toolSlots.innerHTML = slots
+      .map((s, i) => ({ s, i }))
+      .filter((x) => x.s.owned)
+      .map(({ s, i }) => `<div class="slot-i hud-frame ${i === active ? 'active' : ''} ${i === active && announce ? 'pulse' : ''}" title="${s.name}"><img src="${Pix.icon(s.icon)}" alt="" /><span class="key">${i + 1}</span></div>`)
       .join('');
-    if (announce && owned.length > 1) this.wheelTimer = WHEEL_SHOW;
   }
 
   /** One short contextual tip at a time (or none). */

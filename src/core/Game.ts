@@ -21,11 +21,14 @@ import { Keypad } from '../ui/Keypad';
 import { Menus } from '../ui/Menus';
 import { RelayPuzzle } from '../ui/RelayPuzzle';
 import { Terminal } from '../ui/Terminal';
+import { Minimap } from '../ui/Minimap';
 import { esc } from '../ui/dom';
 import { Exterior } from '../world/Exterior';
 import type { Level } from '../world/Level';
 import { BurstParticles, MarineSnow } from '../world/Particles';
 import { Station } from '../world/Station';
+import { LightPool } from '../world/LightPool';
+import { OCCLUSION } from '../graphics/materials';
 import { separateActors } from './Collision';
 import { Input } from './Input';
 
@@ -78,6 +81,9 @@ export class Game {
   readonly interactions = new InteractionSystem();
   readonly scannables: Scannable[] = [];
   readonly keyLight: THREE.DirectionalLight;
+  readonly lights: LightPool;
+  /** Faint warm fill that follows the diver so they always read against dark decks. */
+  private suitGlow = new THREE.PointLight(0xffc890, 3.2, 5.5, 2);
   readonly tools: ToolSlot[] = [
     { name: 'SCANNER', icon: 'scanner', owned: true },
     { name: 'ARC WELDER', icon: 'welder', owned: false },
@@ -86,6 +92,7 @@ export class Game {
   ];
 
   readonly hud = new Hud();
+  readonly minimap: Minimap;
   readonly dialogue: DialogueUI;
   readonly terminal: Terminal;
   readonly keypad: Keypad;
@@ -126,12 +133,13 @@ export class Game {
     this.checkpoint.copy(atrium.spawns['P']);
 
     // --- atmosphere & lighting ---
-    // Low ambient (#102030-ish) so the lamp, beacons and emergency lighting carve the scene.
-    const water = new THREE.Color(0x050b14);
+    // Very low ambient: the station is lit by its own lamps, screens and your suit light.
+    const water = new THREE.Color(0x030509);
     this.scene.background = water;
-    this.scene.fog = new THREE.FogExp2(water, 0.021);
-    this.scene.add(new THREE.HemisphereLight(0x3a5f86, 0x10161c, 1.6));
-    this.keyLight = new THREE.DirectionalLight(0x9cc8e8, 0.9);
+    this.scene.fog = new THREE.FogExp2(water, 0.018);
+    this.scene.add(new THREE.HemisphereLight(0x6c7a92, 0x2a2622, 1.3));
+    // Cold, dim "moonlight" key so silhouettes and wall shadows still read between lamps.
+    this.keyLight = new THREE.DirectionalLight(0x8fa8c8, 0.6);
     const sc = this.keyLight.shadow.camera;
     sc.left = -34;
     sc.right = 34;
@@ -146,17 +154,23 @@ export class Game {
 
     // --- world ---
     this.scene.add(this.station.group);
+    this.lights = new LightPool(this.scene, this.station.lightSources, 12);
     this.exterior = new Exterior(center, this.station.bounds(), this.state.rng);
+    // The trench outside is pitch black (only the observation domes look out into it).
+    this.exterior.group.visible = false;
     this.scene.add(this.exterior.group);
     this.snow = new MarineSnow(center, new THREE.Vector3(260, 14, 150), 2800);
     this.scene.add(this.snow.points);
-    this.dust = new BurstParticles(120, new THREE.Color(0x9fc6d0), 0.3, 4, 0.2);
+    this.dust = new BurstParticles(120, new THREE.Color(0x7d8a90), 0.3, 4, 0.2, false);
     this.sparks = new BurstParticles(160, new THREE.Color(0xffb050), 0.16, 0.8, -9);
     this.scene.add(this.dust.points, this.sparks.points);
     this.sparkTimers = this.station.levels.flatMap((l) => l.sparkSources).map(() => 1 + Math.random() * 3);
 
     // --- actors ---
     this.player = new Player(this.checkpoint);
+    this.scene.add(this.suitGlow);
+    this.player.viewRight.copy(this.rig.right);
+    this.player.viewDown.copy(this.rig.down);
     this.scene.add(this.player.model.root);
     this.player.onFootstep = () => this.audio.footstep();
     this.player.onDash = (p, dir) => {
@@ -244,6 +258,7 @@ export class Game {
     this.applySettings();
     this.menus.setContinue(!!readSave());
 
+    this.minimap = new Minimap(this.station);
     this.story = new Story(this);
     this.wireState();
     this.registerNpcInteractions();
@@ -306,6 +321,7 @@ export class Game {
     this.checkpoint.set(save.checkpoint[0], 0, save.checkpoint[1]);
     this.player.position.copy(this.checkpoint);
     this.story.applyWorld(true);
+    if (this.state.has('east_entered')) this.minimap.reveal('east');
     this.hud.setStage(this.state.stage, false);
     this.station.stageIntensity = 1 + this.state.stage * 0.6;
     this.audio.stage = this.state.stage;
@@ -620,8 +636,13 @@ export class Game {
     // ---- camera, light, labels, HUD ----
     this.rig.update(dt, this.player.position, aim);
     // Shadow frustum follows the player so every wing gets crisp shadows.
-    this.keyLight.position.set(this.player.position.x - 20, 34, this.player.position.z + 18);
+    this.keyLight.position.set(this.player.position.x - 14, 34, this.player.position.z - 10);
     this.keyLight.target.position.set(this.player.position.x, 0, this.player.position.z);
+    this.lights.stageIntensity = this.station.levels[0].stageIntensity;
+    this.lights.update(t, dt, this.player.position);
+    this.suitGlow.position.copy(this.player.position).setY(2.4);
+    OCCLUSION.uOccTarget.value.copy(this.player.position).setY(0.9);
+    OCCLUSION.uOccCam.value.copy(this.rig.camera.position);
     this.updateBarks(dt);
     this.story.update(dt);
     this.updateLabels(controlling ? this.interactions.current : null, weld);
@@ -629,6 +650,12 @@ export class Game {
     this.hud.tick(dt);
     if (controlling) this.updateHint(scanning);
     this.hud.setVitals(this.player.oxygen, this.player.integrity, this.flashlight.on);
+    this.minimap.update(
+      dt,
+      this.player.position,
+      this.player.aimDir,
+      this.npcs.filter((n) => this.state.metCrew.has(n.id)).map((n) => n.position),
+    );
     this.hud.setHurt(this.player.hurtFlash * 0.6);
     this.hud.setCursor(input.screen.x, input.screen.y, scanning || weld.welding);
     this.audio.update(dt);
@@ -638,6 +665,8 @@ export class Game {
     const chunk = this.station.chunkAt(this.player.position);
     if (chunk && chunk !== this.currentChunk) {
       this.currentChunk = chunk;
+      this.minimap.reveal(chunk.id);
+      this.hud.setArea(chunk.name.toUpperCase());
       this.story.enterChunk(chunk);
     }
   }

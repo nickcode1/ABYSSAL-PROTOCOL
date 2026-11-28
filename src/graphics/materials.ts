@@ -14,7 +14,7 @@ function makeRamp(steps: number[]): THREE.DataTexture {
   return t;
 }
 
-export const TOON_RAMP = makeRamp([0.16, 0.42, 0.72, 1.0]);
+export const TOON_RAMP = makeRamp([0.3, 0.52, 0.78, 1.0]);
 
 export type ToonParams = THREE.MeshToonMaterialParameters;
 
@@ -48,3 +48,59 @@ export const BAYER_GLSL = /* glsl */ `
   float bayer4(vec2 a) { return bayer2(0.5 * a) * 0.25 + bayer2(a); }
   float bayer8(vec2 a) { return bayer4(0.5 * a) * 0.25 + bayer2(a); }
 `;
+
+/** HDR unlit glow: colour pushed above 1.0 so the bloom pass picks it up (bulbs, coral, screens). */
+export function hdr(color: THREE.ColorRepresentation, intensity = 2.2, params: THREE.MeshBasicMaterialParameters = {}): THREE.MeshBasicMaterial {
+  const m = new THREE.MeshBasicMaterial({ toneMapped: false, ...params });
+  m.color.set(color).multiplyScalar(intensity);
+  return m;
+}
+
+/**
+ * Shared uniforms for the "see-through walls" cutout: anything between the
+ * camera and the player dissolves in an ordered-dither hole, so tall bulkheads
+ * never hide you. Updated once per frame by the game.
+ */
+export const OCCLUSION = {
+  uOccTarget: { value: new THREE.Vector3(0, -1000, 0) },
+  uOccCam: { value: new THREE.Vector3(0, 10, 0) },
+  uOccRadius: { value: 1.6 },
+};
+
+/** Patch a lit material so it dithers away where it occludes the player. */
+export function occluding<T extends THREE.Material>(mat: T): T {
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, OCCLUSION);
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vOccW;').replace(
+      '#include <project_vertex>',
+      `#include <project_vertex>
+      vec4 occW = vec4(transformed, 1.0);
+      #ifdef USE_INSTANCING
+        occW = instanceMatrix * occW;
+      #endif
+      vOccW = (modelMatrix * occW).xyz;`,
+    );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+      varying vec3 vOccW; uniform vec3 uOccTarget; uniform vec3 uOccCam; uniform float uOccRadius;
+      ${BAYER_GLSL}`,
+      )
+      .replace(
+        '#include <clipping_planes_fragment>',
+        `#include <clipping_planes_fragment>
+      {
+        vec3 od = uOccTarget - uOccCam; float oL = length(od); od /= oL;
+        vec3 ov = vOccW - uOccCam; float ot = dot(ov, od);
+        if (ot < oL - 0.8 && vOccW.y > 0.28) {
+          float operp = length(ov - od * ot);
+          float ok = 1.0 - smoothstep(uOccRadius * 0.5, uOccRadius, operp);
+          if (ok > bayer4(gl_FragCoord.xy) * 0.999) discard;
+        }
+      }`,
+      );
+  };
+  mat.customProgramCacheKey = () => 'occluding';
+  return mat;
+}

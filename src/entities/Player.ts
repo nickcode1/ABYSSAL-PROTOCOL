@@ -11,7 +11,7 @@ const DASH_COOLDOWN = 0.75;
 
 /** Vance — salvage contractor in a pressure suit. */
 export class Player {
-  readonly model = new CharacterModel({ suit: 0xd8732c, accent: 0x3d4b5e, skin: 0, hair: 0, diver: true, height: 1.02 });
+  readonly model = new CharacterModel({ suit: 0x9a2218, accent: 0x6e5126, skin: 0, hair: 0, diver: true, height: 1.02 });
   readonly position: THREE.Vector3;
   readonly velocity = new THREE.Vector3();
   readonly radius = 0.42;
@@ -26,6 +26,9 @@ export class Player {
   integrity = 100;
   oxygen = 100;
   hurtFlash = 0;
+  /** Screen-right / screen-down on the ground plane, so WASD follows the camera's view. */
+  viewRight = new THREE.Vector2(1, 0);
+  viewDown = new THREE.Vector2(0, 1);
   onFootstep?: () => void;
   onDash?: (p: THREE.Vector3, dir: THREE.Vector3) => void;
 
@@ -40,6 +43,11 @@ export class Player {
 
   update(dt: number, input: Input | null, aimPoint: THREE.Vector3 | null, world: CollisionWorld): void {
     const axis = input ? input.moveAxis(this.move) : this.move.set(0, 0);
+    if (axis.lengthSq() > 0) {
+      const sx = axis.x;
+      const sy = axis.y;
+      axis.set(sx * this.viewRight.x + sy * this.viewDown.x, sx * this.viewRight.y + sy * this.viewDown.y);
+    }
 
     // Aim always follows the mouse; if there is no aim point, face the move direction.
     if (aimPoint) {

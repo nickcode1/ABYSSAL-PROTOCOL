@@ -27,7 +27,7 @@ export class Menus {
       onContinue: () => void;
       onResume: () => void;
       onResolution: () => void;
-      onToggle: (key: 'dither' | 'scanlines' | 'shadows' | 'showFps') => void;
+      onToggle: (key: 'dither' | 'scanlines' | 'shadows' | 'bloom' | 'showFps') => void;
       onVolume: (v: number) => void;
     },
     seed: number,
@@ -41,6 +41,7 @@ export class Menus {
     $('btn-scan').addEventListener('click', () => handlers.onToggle('scanlines'));
     $('btn-shadows').addEventListener('click', () => handlers.onToggle('shadows'));
     $('btn-fps').addEventListener('click', () => handlers.onToggle('showFps'));
+    $('btn-bloom').addEventListener('click', () => handlers.onToggle('bloom'));
     const vol = $<HTMLInputElement>('vol');
     vol.value = String(settings.volume);
     vol.addEventListener('input', () => handlers.onVolume(Number(vol.value)));
@@ -60,6 +61,7 @@ export class Menus {
     $('btn-scan').textContent = onOff(s.scanlines);
     $('btn-shadows').textContent = onOff(s.shadows);
     $('btn-fps').textContent = onOff(s.showFps);
+    $('btn-bloom').textContent = onOff(s.bloom);
   }
 
   /** Show CONTINUE (and demote DIVE to "NEW DIVE") when a checkpoint save exists. */

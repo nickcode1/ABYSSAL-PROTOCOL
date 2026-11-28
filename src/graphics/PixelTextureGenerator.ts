@@ -34,6 +34,31 @@ export const PAL = {
   violet: '#a855f7',
   green0: '#14532d',
   green: '#4ade80',
+  // ---- weathered station metal (warm grey-brown, darkest → lightest) ----
+  metal0: '#0e0c0b',
+  metal1: '#1e1a17',
+  metal2: '#2e2823',
+  metal3: '#403830',
+  metal4: '#564b40',
+  metal5: '#706252',
+  metal6: '#8f7f6a',
+  rust2: '#b5652e',
+  rust3: '#d98a45',
+  brass0: '#3e2c14',
+  brass1: '#6e5126',
+  brass2: '#9c7a3e',
+  brass3: '#cdb06c',
+  crimson0: '#5e1a16',
+  crimson1: '#8e2a22',
+  crimson2: '#b8382c',
+  crimson3: '#df5a40',
+  crt0: '#06200f',
+  crt1: '#0f3a22',
+  crt2: '#2fbf71',
+  crt3: '#9dffb0',
+  sand0: '#1a2a2c',
+  sand1: '#2a3e3c',
+  sand2: '#3e5550',
 } as const;
 
 export type Rgb = string;
@@ -112,6 +137,67 @@ export class PixelCanvas {
     return this;
   }
 
+  /**
+   * Per-pixel painter (fast path through ImageData). `fn` returns a palette
+   * colour, or null to leave the pixel untouched.
+   */
+  paint(fn: (x: number, y: number) => Rgb | null, x0 = 0, y0 = 0, w = this.w, h = this.h): this {
+    const img = this.ctx.getImageData(x0, y0, w, h);
+    const d = img.data;
+    for (let j = 0; j < h; j++)
+      for (let i = 0; i < w; i++) {
+        const c = fn(x0 + i, y0 + j);
+        if (c === null) continue;
+        const [r, g, b, a] = rgba(c);
+        const k = (j * w + i) * 4;
+        d[k] = r;
+        d[k + 1] = g;
+        d[k + 2] = b;
+        d[k + 3] = a;
+      }
+    this.ctx.putImageData(img, x0, y0);
+    return this;
+  }
+
+  /** Rivet: bright head with a dark drop shadow, like hand-placed pixel art. */
+  rivet(x: number, y: number, hi: Rgb = PAL.metal6, lo: Rgb = PAL.metal0): this {
+    return this.px(x, y, hi).px(x + 1, y + 1, lo);
+  }
+
+  /** 1px line (Bresenham), for scratches, cables, needles. */
+  line(x0: number, y0: number, x1: number, y1: number, c: Rgb): this {
+    let x = Math.round(x0);
+    let y = Math.round(y0);
+    const ex = Math.round(x1);
+    const ey = Math.round(y1);
+    const dx = Math.abs(ex - x);
+    const dy = -Math.abs(ey - y);
+    const sx = x < ex ? 1 : -1;
+    const sy = y < ey ? 1 : -1;
+    let err = dx + dy;
+    for (let guard = 0; guard < 512; guard++) {
+      this.px(x, y, c);
+      if (x === ex && y === ey) break;
+      const e2 = 2 * err;
+      if (e2 >= dy) {
+        err += dy;
+        x += sx;
+      }
+      if (e2 <= dx) {
+        err += dx;
+        y += sy;
+      }
+    }
+    return this;
+  }
+
+  /** Filled pixel circle. */
+  disc(cx: number, cy: number, r: number, c: Rgb): this {
+    for (let y = Math.floor(cy - r); y <= Math.ceil(cy + r); y++)
+      for (let x = Math.floor(cx - r); x <= Math.ceil(cx + r); x++) if (Math.hypot(x - cx, y - cy) <= r) this.px(x, y, c);
+    return this;
+  }
+
   texture(repeat?: [number, number]): THREE.CanvasTexture {
     return pixelTexture(this.canvas, repeat);
   }
@@ -154,6 +240,67 @@ function seeded(seed: number): () => number {
   };
 }
 
+const rgbaCache = new Map<string, [number, number, number, number]>();
+function rgba(c: Rgb): [number, number, number, number] {
+  let v = rgbaCache.get(c);
+  if (!v) {
+    if (c.startsWith('#')) {
+      const n = parseInt(c.slice(1), 16);
+      v = [(n >> 16) & 255, (n >> 8) & 255, n & 255, 255];
+    } else {
+      const m = c.match(/[\d.]+/g)!.map(Number);
+      v = [m[0], m[1], m[2], Math.round((m[3] ?? 1) * 255)];
+    }
+    rgbaCache.set(c, v);
+  }
+  return v;
+}
+
+/** Tileable 2D value noise on an N×N lattice (wraps every N lattice units). */
+function valueNoise(seed: number, N = 16): (x: number, y: number) => number {
+  const r = seeded(seed);
+  const g = Array.from({ length: N * N }, () => r());
+  const at = (i: number, j: number) => g[(((j % N) + N) % N) * N + (((i % N) + N) % N)];
+  return (x, y) => {
+    const xi = Math.floor(x);
+    const yi = Math.floor(y);
+    const u = x - xi;
+    const v = y - yi;
+    const su = u * u * (3 - 2 * u);
+    const sv = v * v * (3 - 2 * v);
+    const a = at(xi, yi);
+    const b = at(xi + 1, yi);
+    const c = at(xi, yi + 1);
+    const d = at(xi + 1, yi + 1);
+    return a + (b - a) * su + (c - a) * sv + (a - b - c + d) * su * sv;
+  };
+}
+
+function fbm(n: (x: number, y: number) => number, x: number, y: number): number {
+  return n(x, y) * 0.55 + n(x * 2.03 + 5.2, y * 2.03 + 1.3) * 0.3 + n(x * 4.1 + 9.7, y * 4.1 + 3.1) * 0.15;
+}
+
+/** Fractal noise that tiles seamlessly over [0, period) — for surfaces without seams (magma). */
+function tileFbm(seed: number, period: number): (x: number, y: number) => number {
+  const a = valueNoise(seed, period);
+  const b = valueNoise(seed + 1, period * 2);
+  const c = valueNoise(seed + 2, period * 4);
+  return (x, y) => a(x, y) * 0.55 + b(x * 2, y * 2) * 0.3 + c(x * 4, y * 4) * 0.15;
+}
+
+const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+/** Pick a colour from a dark→light ramp with ordered dithering between steps (hand-shaded pixel look). */
+function ramp(colors: readonly Rgb[], v: number, x: number, y: number, spread = 0.6): Rgb {
+  const b = (BAYER4[(y & 3) * 4 + (x & 3)] / 16 - 0.47) * spread;
+  const i = Math.round(Math.min(1, Math.max(0, v)) * (colors.length - 1) + b);
+  return colors[Math.min(colors.length - 1, Math.max(0, i))];
+}
+
+const METAL = [PAL.metal0, PAL.metal1, PAL.metal2, PAL.metal3, PAL.metal4, PAL.metal5, PAL.metal6] as const;
+const RUST_DULL = [PAL.metal2, PAL.rust0, PAL.rust0, PAL.rust1] as const;
+/** Floor grime: brown-black stains rather than red rust. */
+const GRIME = [PAL.metal1, '#2c2219', '#3b2c1f', '#4f3a27'] as const;
+
 const cache = new Map<string, THREE.CanvasTexture>();
 function cached(key: string, make: () => THREE.CanvasTexture): THREE.CanvasTexture {
   let t = cache.get(key);
@@ -173,40 +320,78 @@ export interface PixelLook {
  * Every texture is generated at 8–64px and sampled with NearestFilter.
  */
 export const PixelTextureGenerator = {
-  /** 32×32 riveted deck plate with scuffs and a little rust. */
+  /**
+   * 64×64 riveted deck plate: mottled warm steel, rust blooms, grime pooled at
+   * the seams, a bevelled edge and a rivet row on every side. Four variants.
+   */
   deck(variant = 0): THREE.CanvasTexture {
     return cached(`deck-${variant}`, () => {
-      const p = new PixelCanvas(32);
-      const r = seeded(11 + variant * 31);
-      p.fill(PAL.steel2);
-      // A few large scuff patches read better at 360p than per-pixel noise.
-      if (variant === 1) p.rect(6, 18, 5, 2, PAL.steel3).rect(20, 8, 4, 2, PAL.steel3).rect(14, 25, 6, 1, PAL.steel1);
-      p.speckle(PAL.steel3, 10, r, 3, 3, 26, 26).speckle(PAL.steel1, 8, r, 3, 3, 26, 26);
-      p.box(0, 0, 32, 32, PAL.steel0);
-      p.bevel(1, 1, 30, 30, PAL.steel4, PAL.steel1);
-      // diamond tread
-      for (let y = 6; y < 27; y += 5) for (let x = 6 + ((y / 5) % 2) * 2; x < 27; x += 5) p.px(x, y, PAL.steel1).px(x + 1, y, PAL.steel3);
-      for (const [x, y] of [
-        [3, 3],
-        [28, 3],
-        [3, 28],
-        [28, 28],
-      ])
-        p.px(x, y, PAL.steel5).px(x + 1, y + 1, PAL.steel0);
-      if (variant === 2) p.rect(22, 21, 3, 2, PAL.rust1).px(23, 23, PAL.rust0).px(24, 20, PAL.rust0).rect(5, 8, 2, 1, PAL.rust1);
+      const S = 64;
+      const p = new PixelCanvas(S);
+      const n = valueNoise(101 + variant * 17);
+      const rn = valueNoise(311 + variant * 29);
+      const r = seeded(7 + variant * 13);
+      const rustAt = [0.7, 0.66, 0.62, 0.68][variant % 4];
+      const plate = METAL.slice(1, 6);
+      p.paint((x, y) => {
+        const edge = Math.min(x, y, S - 1 - x, S - 1 - y);
+        let v = 0.55 + (fbm(n, x / 11, y / 11) - 0.5) * 0.8;
+        if (edge < 6) v -= (6 - edge) * 0.03;
+        const rr = fbm(rn, x / 13 + 3, y / 13 + 7);
+        if (rr > rustAt) return ramp(GRIME, (rr - rustAt) * 3 + (v - 0.4) * 0.8, x, y);
+        if (rr > rustAt - 0.05) v -= 0.12;
+        return ramp(plate, v, x, y);
+      });
+      // scratches
+      for (let i = 0; i < 4; i++) {
+        const x = 8 + r() * 44;
+        const y = 8 + r() * 44;
+        const l = 3 + r() * 6;
+        p.line(x, y, x + l, y + l * (r() - 0.5), r() < 0.5 ? PAL.metal5 : PAL.metal1);
+      }
+      // seam + bevel
+      p.box(0, 0, S, S, PAL.metal0);
+      p.rect(1, 1, S - 2, 1, PAL.metal5).rect(1, 1, 1, S - 2, PAL.metal5);
+      p.rect(1, S - 2, S - 2, 1, PAL.metal1).rect(S - 2, 1, 1, S - 2, PAL.metal1);
+      const bolt = (x: number, y: number) => p.rect(x, y, 2, 2, PAL.metal6).px(x, y, PAL.steel5).rect(x + 1, y + 2, 2, 1, PAL.metal0).px(x + 2, y + 1, PAL.metal0);
+      for (let i = 4; i < S - 4; i += 8) {
+        bolt(i, 3);
+        bolt(i, S - 6);
+        bolt(3, i);
+        bolt(S - 6, i);
+      }
       return p.texture();
     });
   },
 
-  /** 32×32 drainage grate glowing faintly from beneath. */
+  /** 64×64 checker floor grate in a riveted frame, a faint warm glow far below. */
   grate(): THREE.CanvasTexture {
     return cached('grate', () => {
-      const p = new PixelCanvas(32);
-      p.fill(PAL.rust0);
-      for (let y = 3; y < 30; y += 4) p.rect(3, y, 26, 2, PAL.amber0);
-      for (let y = 3; y < 30; y += 4) p.rect(3, y, 26, 1, PAL.ink);
-      for (let x = 2; x < 31; x += 7) p.rect(x, 2, 2, 28, PAL.steel3);
-      p.box(0, 0, 32, 32, PAL.steel0).bevel(1, 1, 30, 30, PAL.steel4, PAL.steel1);
+      const S = 64;
+      const p = new PixelCanvas(S);
+      const n = valueNoise(57);
+      p.paint((x, y) => {
+        const edge = Math.min(x, y, S - 1 - x, S - 1 - y);
+        if (edge < 5) return ramp(METAL.slice(2, 6), 0.55 + (fbm(n, x / 6, y / 6) - 0.5) - (edge === 4 ? 0.25 : 0), x, y);
+        const gx = (x - 5) % 6;
+        const gy = (y - 5) % 6;
+        if (gx < 2 || gy < 2) {
+          // bars: lit top-left edge
+          const v = gx === 0 || gy === 0 ? 0.85 : 0.5;
+          return ramp(METAL.slice(2, 7), v + (fbm(n, x / 5, y / 5) - 0.5) * 0.5, x, y);
+        }
+        // hole: dark with a dithered ember glow
+        return ramp([PAL.metal0, PAL.metal0, PAL.rust0, PAL.amber0], fbm(n, x / 14 + 4, y / 14) * 0.9, x, y, 1);
+      });
+      p.box(0, 0, S, S, PAL.metal0);
+      p.rect(1, 1, S - 2, 1, PAL.metal5).rect(1, 1, 1, S - 2, PAL.metal5);
+      for (const [x, y] of [
+        [2, 2],
+        [S - 4, 2],
+        [2, S - 4],
+        [S - 4, S - 4],
+      ])
+        p.rivet(x, y);
       return p.texture();
     });
   },
@@ -221,34 +406,77 @@ export const PixelTextureGenerator = {
     });
   },
 
-  /** 32×32 hull panel: recessed seams, bolts, one indicator LED. */
-  wall(): THREE.CanvasTexture {
-    return cached('wall', () => {
-      const p = new PixelCanvas(32);
-      const r = seeded(5);
-      p.fill(PAL.steel2);
-      p.speckle(PAL.steel3, 10, r).speckle(PAL.steel1, 8, r);
-      p.rect(0, 10, 32, 1, PAL.steel0).rect(0, 11, 32, 1, PAL.steel4);
-      p.rect(0, 23, 32, 1, PAL.steel0).rect(0, 24, 32, 1, PAL.steel4);
-      p.rect(15, 0, 1, 32, PAL.steel0).rect(16, 0, 1, 32, PAL.steel3);
-      for (const y of [2, 13, 26]) for (const x of [2, 12, 19, 29]) p.px(x, y, PAL.steel5).px(x, y + 1, PAL.steel0);
-      // vent slats
-      for (let i = 0; i < 4; i++) p.rect(4, 15 + i * 2, 8, 1, PAL.ink);
-      p.rect(22, 16, 3, 2, PAL.teal2).px(22, 16, PAL.teal3);
-      p.box(0, 0, 32, 32, PAL.steel1);
+  /**
+   * 64×80 bulkhead wall face (one cell wide, full wall height): top lip, two
+   * riveted upper panels streaked with rust, a rail, ribbed wainscot and a
+   * grimy baseboard. Variants add a louvre vent or a fuse panel.
+   */
+  wall(variant = 0): THREE.CanvasTexture {
+    return cached(`wall-${variant}`, () => {
+      const W = 64;
+      const H = 80;
+      const p = new PixelCanvas(W, H);
+      const n = valueNoise(23 + variant * 7);
+      const sn = valueNoise(91 + variant * 5);
+      const panel = METAL.slice(1, 6);
+      p.paint((x, y) => {
+        let v = 0.5 + (fbm(n, x / 9, y / 12) - 0.5) * 0.9;
+        v -= Math.max(0, y - 50) * 0.006;
+        const streak = fbm(sn, x / 2.2, y / 26);
+        if (y >= 3 && y < 48) {
+          if (x % 32 === 0) return PAL.metal0;
+          if (x % 32 === 1) return PAL.metal4;
+          if (y === 3) return PAL.metal1;
+          if (streak > 0.7 - y * 0.0012) return ramp(RUST_DULL, (streak - 0.66) * 5 + (v - 0.5) * 0.5, x, y);
+          return ramp(panel, v, x, y);
+        }
+        if (y < 3) return [PAL.metal5, PAL.metal4, PAL.metal1][y];
+        if (y < 54) return [PAL.metal5, PAL.metal4, PAL.metal4, PAL.metal4, PAL.metal3, PAL.metal0][y - 48];
+        if (y < 76) {
+          const k = x % 8;
+          if (k === 0) return PAL.metal0;
+          if (k === 1) return PAL.metal4;
+          return ramp(panel, v * 0.78, x, y);
+        }
+        return y === 76 ? PAL.metal3 : ramp([PAL.metal0, PAL.metal1, PAL.metal2], v * 0.8, x, y);
+      });
+      for (const y of [6, 44]) for (const x of [4, 12, 20, 27, 36, 44, 52, 59]) p.rivet(x, y);
+      for (let x = 4; x < W; x += 8) p.rivet(x, 50, PAL.metal6, PAL.metal1);
+      if (variant === 1) {
+        // louvre vent
+        p.rect(7, 13, 19, 23, PAL.metal1).box(6, 12, 21, 25, PAL.metal4);
+        for (let y = 15; y < 35; y += 3) p.rect(8, y, 17, 1, PAL.metal0).rect(8, y + 1, 17, 1, PAL.metal5);
+      } else if (variant === 2) {
+        // fuse panel with status LEDs and a hazard tag
+        p.rect(38, 12, 18, 20, PAL.metal3).bevel(38, 12, 18, 20, PAL.metal5, PAL.metal1);
+        p.rect(41, 15, 12, 6, PAL.metal1).px(42, 24, PAL.green).px(45, 24, PAL.amber2).px(48, 24, PAL.red);
+        p.rect(41, 27, 12, 2, PAL.metal1);
+        for (let x = 8; x < 22; x++) p.px(x, 30 + ((x >> 1) % 2), x % 4 < 2 ? PAL.amber1 : PAL.metal0);
+        p.rect(8, 32, 14, 3, PAL.amber1);
+        for (let x = 8; x < 22; x += 4) p.rect(x, 32, 2, 3, PAL.metal0);
+      }
       return p.texture();
     });
   },
 
+  /** Dark wall-top slab with a lit front rim (reads as thick, solid bulkheads from above). */
   wallTop(): THREE.CanvasTexture {
     return cached('wallTop', () => {
-      const p = new PixelCanvas(16);
-      p.fill(PAL.steel2).bevel(0, 0, 16, 16, PAL.steel3, PAL.steel0);
-      for (let x = 2; x < 14; x += 4) p.px(x, 7, PAL.steel0).px(x, 8, PAL.steel4);
+      const S = 32;
+      const p = new PixelCanvas(S);
+      const n = valueNoise(13);
+      p.paint((x, y) => ramp([PAL.metal0, PAL.metal1, PAL.metal2], 0.45 + (fbm(n, x / 6, y / 6) - 0.5) * 0.9, x, y));
+      p.box(0, 0, S, S, PAL.metal3).box(1, 1, S - 2, S - 2, PAL.metal0);
+      for (const [x, y] of [
+        [4, 4],
+        [26, 4],
+        [4, 26],
+        [26, 26],
+      ])
+        p.rivet(x, y, PAL.metal4, PAL.metal0);
       return p.texture();
     });
   },
-
   /** Dithered glass: mostly transparent with a scatter of reflective pixels. */
   glass(): THREE.CanvasTexture {
     return cached('glass', () => {
@@ -307,21 +535,132 @@ export const PixelTextureGenerator = {
     });
   },
 
-  /** Door panel with seam, warning stripe and a status lamp row. */
+  /** 64×80 heavy bulkhead door: interlocking centre seam, bands, hazard foot, status lamp. */
   door(lamp: Rgb): THREE.CanvasTexture {
     return cached(`door-${lamp}`, () => {
-      const p = new PixelCanvas(32);
-      p.fill(PAL.steel3).bevel(0, 0, 32, 32, PAL.steel4, PAL.steel1);
-      p.rect(15, 0, 2, 32, PAL.ink);
-      for (let x = 0; x < 32; x++) p.px(x, 24 + ((x >> 2) % 2), x % 4 < 2 ? PAL.amber1 : PAL.black);
-      p.rect(0, 25, 32, 4, PAL.amber1);
-      for (let x = 0; x < 32; x += 6) p.rect(x, 25, 3, 4, PAL.black);
-      p.rect(11, 3, 10, 2, lamp);
-      p.rect(6, 9, 4, 10, PAL.steel2).rect(22, 9, 4, 10, PAL.steel2);
+      const W = 64;
+      const H = 80;
+      const p = new PixelCanvas(W, H);
+      const n = valueNoise(71);
+      p.paint((x, y) => ramp(METAL.slice(2, 7), 0.5 + (fbm(n, x / 8, y / 10) - 0.5) * 0.8, x, y));
+      // interlocking teeth down the middle
+      for (let y = 6; y < 70; y++) {
+        const off = (y >> 3) % 2 ? 3 : -3;
+        p.px(31 + off, y, PAL.metal0).px(32 + off, y, PAL.metal5);
+        if (y % 8 === 0) p.rect(28, y, 8, 1, PAL.metal0);
+      }
+      for (const y of [18, 54]) {
+        p.rect(2, y, W - 4, 1, PAL.metal6).rect(2, y + 1, W - 4, 3, PAL.metal4).rect(2, y + 4, W - 4, 1, PAL.metal0);
+        for (let x = 6; x < W - 4; x += 8) p.rivet(x, y + 2, PAL.metal6, PAL.metal1);
+      }
+      // hazard foot
+      for (let y = 70; y < 77; y++) for (let x = 2; x < W - 2; x++) p.px(x, y, (x + y) % 8 < 4 ? PAL.amber1 : PAL.metal0);
+      // status lamp
+      p.rect(24, 6, 16, 5, PAL.metal0).rect(25, 7, 14, 3, lamp);
+      p.box(0, 0, W, H, PAL.metal0).box(1, 1, W - 2, H - 2, PAL.metal1);
       return p.texture();
     });
   },
 
+  /** Pipe skin (v runs along the pipe): flanged ends, speckled corrosion. */
+  pipe(kind: 'brass' | 'iron' = 'brass'): THREE.CanvasTexture {
+    return cached(`pipe-${kind}`, () => {
+      const p = new PixelCanvas(8, 32);
+      const r = seeded(kind === 'brass' ? 3 : 4);
+      const base = kind === 'brass' ? [PAL.brass0, PAL.brass1, PAL.brass2] : [PAL.metal2, PAL.metal3, PAL.metal4];
+      p.fill(base[1]).speckle(base[2], 30, r).speckle(base[0], 20, r).speckle(PAL.rust1, 8, r);
+      p.rect(0, 0, 8, 3, PAL.metal1).rect(0, 1, 8, 1, PAL.metal4);
+      p.rect(0, 29, 8, 3, PAL.metal1).rect(0, 30, 8, 1, PAL.metal4);
+      return p.texture();
+    });
+  },
+
+  /** Additive light halo: hot core, dithered falloff to black (for bloom-y lamps). */
+  halo(color: Rgb = PAL.amber2): THREE.CanvasTexture {
+    return cached(`halo-${color}`, () => {
+      const S = 32;
+      const p = new PixelCanvas(S);
+      const c = new THREE.Color(color);
+      const tone = (k: number) => '#' + c.clone().multiplyScalar(k).getHexString();
+      const ramps = ['#000000', tone(0.18), tone(0.4), tone(0.75), tone(1.0)];
+      p.paint((x, y) => {
+        const d = Math.hypot(x - 15.5, y - 15.5) / 16;
+        return ramp(ramps, Math.pow(Math.max(0, 1 - d), 2.2), x, y, 0.9);
+      });
+      return p.texture();
+    });
+  },
+
+  /** Pale seabed sand for the observation domes. */
+  sand(): THREE.CanvasTexture {
+    return cached('sand', () => {
+      const S = 32;
+      const p = new PixelCanvas(S);
+      const n = valueNoise(5);
+      const r = seeded(15);
+      p.paint((x, y) => ramp([PAL.sand0, PAL.sand1, PAL.sand2], fbm(n, x / 5, y / 5), x, y));
+      p.speckle(PAL.teal1, 6, r).speckle(PAL.sand0, 20, r);
+      return p.texture([3, 3]);
+    });
+  },
+
+  /** 64×32 console control surface: colour button banks, toggles, a mini readout. */
+  consolePanel(seed = 0): THREE.CanvasTexture {
+    return cached(`cpanel-${seed}`, () => {
+      const p = new PixelCanvas(64, 32);
+      const r = seeded(40 + seed);
+      const n = valueNoise(40 + seed);
+      p.paint((x, y) => ramp([PAL.metal1, PAL.metal2, PAL.metal3], 0.5 + (fbm(n, x / 6, y / 6) - 0.5) * 0.7, x, y));
+      const cols = [PAL.red, PAL.amber2, PAL.green, PAL.teal2, '#3b82f6', PAL.amber3];
+      for (let row = 0; row < 3; row++)
+        for (let i = 0; i < 6; i++) {
+          const x = 4 + i * 5;
+          const y = 4 + row * 6;
+          const c = cols[Math.floor(r() * cols.length)];
+          p.rect(x, y, 4, 3, PAL.metal0).rect(x, y, 3, 2, c).px(x, y, PAL.white);
+        }
+      p.rect(36, 4, 24, 12, PAL.metal0).rect(37, 5, 22, 10, PAL.crt1);
+      for (let i = 0; i < 4; i++) p.rect(38, 6 + i * 2, 6 + Math.floor(r() * 14), 1, PAL.crt2);
+      for (let i = 0; i < 5; i++) p.rect(37 + i * 5, 21, 2, 6, PAL.metal0).rect(37 + i * 5, 21 + (r() < 0.5 ? 0 : 3), 2, 3, PAL.metal5);
+      p.rect(4, 24, 26, 4, PAL.metal0);
+      for (let x = 5; x < 29; x += 3) p.rect(x, 25, 2, 2, PAL.metal4);
+      p.box(0, 0, 64, 32, PAL.metal0);
+      return p.texture();
+    });
+  },
+
+  /** 32×32 twin analogue gauges (pale faces, red needles). */
+  gauges(): THREE.CanvasTexture {
+    return cached('gauges', () => {
+      const p = new PixelCanvas(32);
+      p.fill(PAL.metal2).bevel(0, 0, 32, 32, PAL.metal4, PAL.metal0);
+      for (const [cx, cy, a] of [
+        [9, 10, -0.6],
+        [23, 10, 0.9],
+      ] as const) {
+        p.disc(cx, cy, 7, PAL.metal0).disc(cx, cy, 6, PAL.brass2).disc(cx, cy, 5, '#cfd8b8');
+        for (let k = 0; k < 5; k++) {
+          const t = Math.PI * (0.8 + k * 0.35);
+          p.px(cx + Math.cos(t) * 4, cy + Math.sin(t) * 4, PAL.metal1);
+        }
+        p.line(cx, cy, cx + Math.cos(a - Math.PI / 2) * 4, cy + Math.sin(a - Math.PI / 2) * 4, PAL.red).px(cx, cy, PAL.metal0);
+      }
+      p.rect(4, 21, 24, 7, PAL.metal0);
+      for (let i = 0; i < 4; i++) p.rect(6 + i * 6, 23, 3, 3, [PAL.green, PAL.amber2, PAL.green, PAL.red][i]);
+      return p.texture();
+    });
+  },
+
+  /** 16×16 wall-mounted junction / fuse box face. */
+  wallBox(kind: 0 | 1 = 0): THREE.CanvasTexture {
+    return cached(`wallbox-${kind}`, () => {
+      const p = new PixelCanvas(16);
+      p.fill(kind ? PAL.metal3 : '#3a4434').bevel(0, 0, 16, 16, PAL.metal5, PAL.metal0);
+      if (kind) for (let y = 3; y < 13; y += 2) p.rect(3, y, 10, 1, PAL.metal0);
+      else p.rect(3, 3, 10, 3, PAL.amber1).rect(3, 3, 2, 3, PAL.metal0).px(4, 10, PAL.green).px(7, 10, PAL.red).rect(10, 9, 3, 4, PAL.metal1);
+      return p.texture();
+    });
+  },
   /** Short silt tile for the seabed (repeated). */
   silt(): THREE.CanvasTexture {
     return cached('silt', () => {
@@ -341,26 +680,23 @@ export const PixelTextureGenerator = {
     });
   },
 
-  /** 32×32 magma, two frames for a stepped bubbling animation. */
+  /** 64×64 seamless magma: dark cooled crust broken by thin glowing cracks; two frames for a stepped churn. */
   magma(frame = 0): THREE.CanvasTexture {
     return cached(`magma-${frame}`, () => {
-      const p = new PixelCanvas(32);
-      const r = seeded(77 + frame * 13);
-      p.fill(PAL.rust1);
-      for (let i = 0; i < 9; i++) {
-        const x = Math.floor(r() * 28);
-        const y = Math.floor(r() * 28);
-        p.rect(x, y, 4 + Math.floor(r() * 4), 2 + Math.floor(r() * 3), PAL.amber1);
-      }
-      p.speckle(PAL.amber2, 40, r).speckle(PAL.amber3, 14, r).speckle(PAL.red0, 30, r);
-      // dark cooled crust veins
-      for (let i = 0; i < 3; i++) {
-        let x = Math.floor(r() * 32);
-        for (let y = 0; y < 32; y++) {
-          p.px(x, y, PAL.rust0);
-          x = (x + (r() < 0.5 ? -1 : 1) + 32) % 32;
-        }
-      }
+      const S = 64;
+      const p = new PixelCanvas(S);
+      const crackN = tileFbm(77 + frame * 3, 4);
+      const heatN = tileFbm(90, 2);
+      const hot = [PAL.rust1, PAL.amber1, PAL.amber2, PAL.amber3, PAL.white];
+      const crust = [PAL.metal0, PAL.metal1, '#2a1610', PAL.rust0];
+      p.paint((x, y) => {
+        const f = Math.min(1, Math.max(0, (crackN((x / S) * 4, (y / S) * 4) - 0.3) / 0.4));
+        const heat = heatN((x / S) * 2, (y / S) * 2);
+        const d = Math.abs(f - 0.5);
+        if (d < 0.03 + heat * 0.02) return ramp(hot, 0.55 + heat * 0.6, x, y);
+        if (d < 0.07 + heat * 0.03) return ramp(hot, heat * 0.5 - 0.1, x, y);
+        return ramp(crust, 0.25 + (f - 0.5) * 0.8 + (heat - 0.5) * 0.8, x, y);
+      });
       return p.texture();
     });
   },
@@ -510,14 +846,17 @@ export const PixelTextureGenerator = {
     });
   },
 
-  /** Brass diving-helmet shell with rivets (player). */
+  /** Brass diving-helmet shell: hammered brass, a rivet ring and a weld band (player). */
   helmet(): THREE.CanvasTexture {
     return cached('helmet', () => {
-      const p = new PixelCanvas(16);
-      p.fill('#d6dde3');
-      p.rect(0, 0, 16, 2, PAL.white).rect(0, 13, 16, 3, PAL.steel4);
-      for (let x = 1; x < 16; x += 3) p.px(x, 11, PAL.amber1);
-      p.rect(0, 6, 16, 1, PAL.steel4);
+      const S = 32;
+      const p = new PixelCanvas(S);
+      const n = valueNoise(33);
+      const brass = [PAL.brass0, PAL.brass1, PAL.brass2, PAL.brass3];
+      p.paint((x, y) => ramp(brass, 0.42 - y * 0.008 + (fbm(n, x / 4, y / 4) - 0.5) * 0.6, x, y));
+      p.rect(0, 22, S, 2, PAL.brass0).rect(0, 21, S, 1, PAL.brass3);
+      for (let x = 1; x < S; x += 4) p.rivet(x, 26, PAL.brass3, PAL.brass0);
+      p.speckle(PAL.rust1, 10, seeded(8));
       return p.texture();
     });
   },
@@ -533,8 +872,23 @@ export const PixelTextureGenerator = {
     const acc = hexStr(look.accent);
     p.rect(4, 24, 24, 8, suit).rect(4, 24, 24, 2, acc).rect(15, 26, 2, 6, shade(look.suit, 0.6));
     if (opts.helmet) {
-      p.rect(7, 5, 18, 18, '#d6dde3').box(7, 5, 18, 18, PAL.steel3);
-      p.rect(10, 9, 12, 10, PAL.teal0).box(10, 9, 12, 10, PAL.amber1).rect(12, 11, 3, 2, PAL.teal3);
+      // Brass dive helmet with a big cyan porthole, red suit and brass collar.
+      p.fill(PAL.metal1).dither(0, 0, 32, 32, PAL.metal2, 0.35);
+      p.rect(3, 25, 26, 7, PAL.crimson1).rect(3, 25, 26, 1, PAL.crimson3).rect(3, 30, 26, 2, PAL.crimson0);
+      p.rect(9, 23, 14, 3, PAL.brass1).rect(9, 23, 14, 1, PAL.brass3);
+      for (let y = 3; y < 25; y++)
+        for (let x = 4; x < 28; x++) {
+          const d = Math.hypot(x - 15.5, y - 13.5);
+          if (d > 11.2) continue;
+          const lit = (15.5 - x) * 0.05 + (13.5 - y) * 0.06;
+          p.px(x, y, ramp([PAL.brass0, PAL.brass1, PAL.brass2, PAL.brass3], 0.45 + lit - (d > 10 ? 0.3 : 0), x, y));
+        }
+      p.disc(16.5, 14, 6.6, PAL.brass0).disc(16.5, 14, 5.6, PAL.teal0);
+      for (let y = 9; y < 20; y++)
+        for (let x = 11; x < 22; x++) if (Math.hypot(x - 16.5, y - 14) < 5.2) p.px(x, y, ramp([PAL.teal0, PAL.teal1, PAL.teal2], 0.25 + (19 - y) * 0.05, x, y));
+      p.rect(13, 10, 2, 2, PAL.teal3).px(15, 10, PAL.white).px(13, 12, PAL.teal3);
+      p.rivet(7, 9, PAL.brass3, PAL.brass0).rivet(24, 9, PAL.brass3, PAL.brass0).rivet(6, 17, PAL.brass3, PAL.brass0).rivet(25, 17, PAL.brass3, PAL.brass0);
+      p.box(0, 0, 32, 32, PAL.ink);
       return p.dataURL();
     }
     const skin = hexStr(look.skin);
@@ -551,7 +905,7 @@ export const PixelTextureGenerator = {
   },
 
   /** 16×16 tool / HUD icons as data URLs. */
-  icon(name: 'scanner' | 'welder' | 'tether' | 'suit' | 'lock' | 'cursor' | 'cursorScan'): string {
+  icon(name: 'scanner' | 'welder' | 'tether' | 'suit' | 'lock' | 'cursor' | 'cursorScan' | 'heart' | 'lamp' | 'o2' | 'dossier'): string {
     const p = new PixelCanvas(16);
     const c = PAL;
     switch (name) {
@@ -570,6 +924,39 @@ export const PixelTextureGenerator = {
         break;
       case 'suit':
         p.rect(4, 2, 8, 7, '#d6dde3').rect(6, 4, 4, 3, c.teal1).rect(3, 9, 10, 6, c.amber1).box(4, 2, 8, 7, c.ink);
+        break;
+      case 'heart': {
+        const art = [
+          '................',
+          '..oooo...oooo...',
+          '.ohhXXo.oXXXXo..',
+          'ohhXXXXoXXXXXdo.',
+          'ohXXXXXXXXXXXdo.',
+          'oXXXXXXXXXXXXdo.',
+          'oXXXXXXXXXXXddo.',
+          '.oXXXXXXXXXXdo..',
+          '..oXXXXXXXXdo...',
+          '...oXXXXXXdo....',
+          '....oXXXXdo.....',
+          '.....oXXdo......',
+          '......odo.......',
+          '.......o........',
+        ];
+        const pal: Record<string, string> = { o: c.ink, X: c.red, h: '#ffb3a8', d: c.crimson1 };
+        art.forEach((row, y) => [...row].forEach((k, x) => pal[k] && p.px(x, y + 1, pal[k])));
+        break;
+      }
+      case 'lamp':
+        p.rect(5, 3, 6, 10, c.metal4).box(5, 3, 6, 10, c.ink).rect(6, 4, 4, 3, c.amber3).px(6, 4, c.white);
+        p.rect(6, 9, 4, 1, c.metal2).rect(6, 11, 4, 1, c.metal2).rect(7, 13, 2, 2, c.metal3);
+        break;
+      case 'o2':
+        p.rect(5, 2, 6, 12, c.steel4).box(5, 2, 6, 12, c.ink).rect(6, 3, 4, 2, c.white).rect(6, 7, 4, 3, c.teal2);
+        p.rect(7, 0, 2, 2, c.steel3);
+        break;
+      case 'dossier':
+        p.rect(3, 2, 10, 12, c.brass2).box(3, 2, 10, 12, c.ink).rect(5, 5, 6, 1, c.metal1).rect(5, 8, 6, 1, c.metal1).rect(5, 11, 4, 1, c.metal1);
+        p.rect(6, 1, 4, 2, c.metal4);
         break;
       case 'lock':
         p.box(5, 3, 6, 6, c.steel3).rect(4, 8, 8, 6, c.steel3).box(4, 8, 8, 6, c.ink).px(7, 10, c.ink).px(8, 10, c.ink).px(7, 11, c.ink);

@@ -127,10 +127,12 @@ body.scanlines #crt {
 #dialogue,
 .menu-card,
 .btn {
-  border: 2px solid var(--teal);
+  /* gunmetal bevel frame (matches the HUD) */
+  border: 2px solid #6b7480;
   box-shadow:
-    0 0 0 2px var(--void),
-    inset 0 0 0 2px rgba(126, 249, 230, 0.1),
+    0 0 0 2px #07090c,
+    inset 0 0 0 2px #1c222a,
+    inset 2px 2px 0 2px #2c343e,
     6px 6px 0 2px rgba(0, 0, 0, 0.55);
   border-radius: 0;
 }
@@ -147,7 +149,7 @@ body.scanlines #crt {
   margin-bottom: 4px;
 }
 
-/* ---------- HUD (minimal: things appear when they matter) ---------- */
+/* ---------- HUD: portrait + vitals top-left, minimap top-right ---------- */
 #hud {
   position: absolute;
   inset: 0;
@@ -156,17 +158,18 @@ body.scanlines #crt {
 #hud > * {
   transition: opacity 0.25s steps(3);
 }
-#hud.modal #status,
+#hud.modal #vitals,
 #hud.modal #hint,
+#hud.modal #objective,
 #hud.modal #top-right {
   opacity: 0;
 }
 /* Panel-less HUD text gets a hard 2px pixel outline so it reads over any floor. */
 #hint,
 #station,
-#dossier-chip,
-#lamp-off,
-.vital {
+#map-area,
+#objective,
+.slot-i .key {
   text-shadow:
     2px 0 0 var(--void),
     -2px 0 0 var(--void),
@@ -174,25 +177,155 @@ body.scanlines #crt {
     0 -2px 0 var(--void);
 }
 
-/* Objective: bright when it changes, then recedes to a quiet line. */
+/* Bevelled gunmetal frame shared by every HUD widget. */
+.hud-frame {
+  background: rgba(10, 12, 16, 0.86);
+  border: 2px solid #6b7480;
+  box-shadow:
+    0 0 0 2px #07090c,
+    inset 0 0 0 2px #1c222a,
+    inset 2px 2px 0 2px #2c343e,
+    4px 4px 0 2px rgba(0, 0, 0, 0.45);
+}
+
+#vitals {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+#portrait-frame {
+  width: 68px;
+  height: 68px;
+  padding: 0;
+}
+#portrait-frame img {
+  width: 64px;
+  height: 64px;
+  display: block;
+}
+#vitals-col {
+  display: grid;
+  gap: 6px;
+}
+.vrow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.vicon {
+  width: 28px;
+  height: 28px;
+  padding: 2px;
+  background: rgba(10, 12, 16, 0.86);
+  border: 2px solid #6b7480;
+  box-shadow: 0 0 0 2px #07090c;
+}
+.vbar {
+  width: 196px;
+  height: 18px;
+  padding: 3px;
+}
+.vbar i {
+  display: block;
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(to bottom, #ff7a5c 0 3px, #d8392b 3px 8px, #9a2219 8px);
+  transition: width 0.2s steps(6);
+}
+.vbar.o2 i {
+  background: linear-gradient(to bottom, #9ff5ff 0 3px, #2ec4b6 3px 8px, #137a7f 8px);
+}
+#v-suit.low .vbar i {
+  animation: blink 0.5s steps(1) infinite;
+}
+#slots {
+  display: flex;
+  gap: 8px;
+}
+#tool-slots {
+  display: flex;
+  gap: 8px;
+}
+.slot-i {
+  position: relative;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+}
+.slot-i img {
+  width: 28px;
+  height: 28px;
+  display: block;
+}
+.slot-i .key {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -14px;
+  text-align: center;
+  font: 14px/1 var(--term);
+  color: var(--dim);
+}
+.slot-i.active {
+  border-color: var(--amber-hi);
+}
+.slot-i.active .key {
+  color: var(--amber-hi);
+}
+.slot-i.pulse {
+  animation: flash 0.6s steps(3);
+}
+#lamp-slot.off img {
+  opacity: 0.25;
+}
+#lamp-slot.off {
+  border-color: var(--red);
+}
+#dossier-new {
+  position: absolute;
+  left: 38px;
+  top: 6px;
+  white-space: nowrap;
+  font: 18px/1 var(--term);
+  color: var(--amber-hi);
+  display: none;
+  text-shadow:
+    2px 0 0 var(--void),
+    -2px 0 0 var(--void),
+    0 2px 0 var(--void),
+    0 -2px 0 var(--void);
+}
+#dossier-chip.ping {
+  border-color: var(--amber-hi);
+}
+#dossier-chip.ping #dossier-new {
+  display: inline;
+  animation: blink 0.5s steps(1) 4;
+}
+
+/* Objective: a quiet line under the vitals; flashes into a panel when it changes. */
 #objective {
-  top: 14px;
-  left: 14px;
-  max-width: 360px;
-  padding: 6px 10px 8px;
+  position: absolute;
+  top: 112px;
+  left: 16px;
+  max-width: 340px;
+  padding: 4px 8px 6px;
+  border: 2px solid transparent;
 }
 #objective .kicker {
-  font-size: 16px;
-  margin-bottom: 2px;
+  font-size: 15px;
+  margin-bottom: 1px;
+  color: var(--amber);
 }
 #objective-text {
-  font-size: 16px;
+  font-size: 15px;
   line-height: 1.25;
 }
 #objective.quiet {
-  opacity: 0.55;
-  background: rgba(5, 11, 20, 0.5);
-  border-color: var(--steel);
+  opacity: 0.6;
 }
 #objective.quiet .kicker {
   color: var(--dim);
@@ -208,14 +341,29 @@ body.scanlines #crt {
   }
 }
 
-/* Top-right: slim hub-load bar + dossier chip, no panels. */
+/* Top-right: minimap, area name, slim hub-load bar. */
 #top-right {
   position: absolute;
-  top: 14px;
+  top: 16px;
   right: 16px;
   display: grid;
   justify-items: end;
   gap: 6px;
+}
+#minimap-frame {
+  padding: 2px;
+}
+#minimap {
+  display: block;
+  width: 240px;
+  height: 140px;
+  image-rendering: pixelated;
+}
+#map-area {
+  font: 18px/1 var(--term);
+  color: var(--ink);
+  opacity: 0.8;
+  letter-spacing: 0.06em;
 }
 #station {
   display: flex;
@@ -255,115 +403,6 @@ body.scanlines #crt {
 #station.alert {
   opacity: 1;
   animation: blink 0.5s steps(1) 6;
-}
-#dossier-chip {
-  font: 18px/1 var(--term);
-  color: var(--dim);
-  opacity: 0.6;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-#dossier-chip kbd {
-  font-size: 16px;
-}
-#dossier-new {
-  color: var(--amber-hi);
-  display: none;
-}
-#dossier-chip.ping {
-  opacity: 1;
-  color: var(--ink);
-}
-#dossier-chip.ping #dossier-new {
-  display: inline;
-  animation: blink 0.5s steps(1) 4;
-}
-
-/* Bottom-left status cluster: equipped tool + contextual vitals. */
-#status {
-  position: absolute;
-  left: 14px;
-  bottom: 14px;
-  display: grid;
-  gap: 6px;
-  justify-items: start;
-}
-#tool {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font: 20px/1 var(--term);
-  color: var(--ink);
-  background: rgba(5, 11, 20, 0.7);
-  border: 2px solid var(--steel);
-  padding: 2px 10px 2px 2px;
-}
-#tool img {
-  width: 32px;
-  height: 32px;
-}
-#tool-wheel {
-  display: flex;
-  gap: 4px;
-  opacity: 0;
-  transform: translateY(4px);
-  transition: all 0.15s steps(2);
-}
-#tool-wheel.show {
-  opacity: 1;
-  transform: none;
-}
-.wheel-slot {
-  position: relative;
-  border: 2px solid var(--steel);
-  background: var(--void);
-  padding: 2px;
-}
-.wheel-slot.active {
-  border-color: var(--amber-hi);
-}
-.wheel-slot img {
-  width: 32px;
-  height: 32px;
-  display: block;
-}
-.wheel-slot span {
-  position: absolute;
-  top: -2px;
-  left: 2px;
-  font: 14px var(--term);
-  color: var(--dim);
-}
-.vital {
-  display: grid;
-  grid-template-columns: 40px 140px;
-  align-items: center;
-  gap: 6px;
-  font: 18px/1 var(--term);
-  color: var(--dim);
-}
-.vital .bar {
-  height: 8px;
-  background: var(--deep);
-  box-shadow: inset 0 0 0 2px var(--navy);
-}
-.vital .bar i {
-  display: block;
-  height: 100%;
-  width: 100%;
-  background: repeating-linear-gradient(90deg, var(--teal) 0 6px, transparent 6px 8px);
-  transition: width 0.2s steps(5);
-}
-.vital .bar.suit i {
-  background: repeating-linear-gradient(90deg, var(--amber) 0 6px, transparent 6px 8px);
-}
-#lamp-off {
-  font: 18px/1 var(--term);
-  color: var(--amber-hi);
-}
-#lamp-off kbd {
-  font-size: 15px;
 }
 
 /* Toasts: max two, short-lived. */
@@ -425,7 +464,7 @@ body.scanlines #crt {
 }
 #fps {
   position: absolute;
-  top: 70px;
+  bottom: 16px;
   right: 16px;
   font: 20px var(--term);
   color: var(--teal-hi);

@@ -12,7 +12,7 @@ export class Exterior {
   private violet: THREE.MeshToonMaterial;
 
   constructor(center: THREE.Vector3, footprint: THREE.Box2, rng: () => number) {
-    const seabedY = -3.2;
+    const seabedY = -5.5;
 
     // Seabed
     const size = 260;
@@ -20,8 +20,8 @@ export class Exterior {
     geo.rotateX(-Math.PI / 2);
     const pos = geo.attributes.position as THREE.BufferAttribute;
     const colors: number[] = [];
-    const deep = new THREE.Color(0x0b2730);
-    const silt = new THREE.Color(0x1d4a52);
+    const deep = new THREE.Color(0x04090c);
+    const silt = new THREE.Color(0x0b1a1e);
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i);
       const z = pos.getZ(i);
@@ -50,13 +50,13 @@ export class Exterior {
     cliffTex.wrapS = cliffTex.wrapT = THREE.RepeatWrapping;
     cliffTex.repeat.set(40, 8);
     cliffTex.needsUpdate = true;
-    const cliff = new THREE.Mesh(facet(cliffGeo), toon({ color: 0x6f8f98, map: cliffTex }));
+    const cliff = new THREE.Mesh(facet(cliffGeo), toon({ color: 0x1c2428, map: cliffTex }));
     cliff.position.set(center.x, seabedY + 16, footprint.min.y - 16);
     this.group.add(cliff);
 
     // Rocks
     const rockGeo = facet(new THREE.DodecahedronGeometry(1, 0));
-    const rockMat = toon({ map: Pix.rock() });
+    const rockMat = toon({ map: Pix.rock(), color: 0x2a3438 });
     const rocks = new THREE.InstancedMesh(rockGeo, rockMat, 160);
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
@@ -81,8 +81,8 @@ export class Exterior {
     this.group.add(rocks);
 
     // Bioluminescent coral: cyan tube clusters and violet anemone bulbs.
-    this.cyan = toon({ color: 0x0c3a40, emissive: 0x2ec4b6, emissiveIntensity: 1.2 });
-    this.violet = toon({ color: 0x2a1040, emissive: 0xa855f7, emissiveIntensity: 1.2 });
+    this.cyan = toon({ color: 0x06181c, emissive: 0x2ec4b6, emissiveIntensity: 0.6 });
+    this.violet = toon({ color: 0x140820, emissive: 0xa855f7, emissiveIntensity: 0.6 });
     const tube = new THREE.CylinderGeometry(0.12, 0.2, 1, 5);
     tube.translate(0, 0.5, 0);
     const bulb = new THREE.OctahedronGeometry(0.4, 0);
@@ -109,22 +109,12 @@ export class Exterior {
     bulbs.count = bi;
     this.group.add(tubes, bulbs);
 
-    // A couple of cold, distant glows to sell depth.
-    for (const [dx, dz, col] of [
-      [-30, 10, 0x2ef2ff],
-      [50, 30, 0xb35cff],
-      [10, 45, 0x2ef2ff],
-    ] as const) {
-      const l = new THREE.PointLight(col, 30, 30, 1.6);
-      l.position.set(center.x + dx, seabedY + 2, center.z + dz);
-      this.group.add(l);
-    }
   }
 
   update(t: number): void {
     // Bioluminescence pulses in 3 hard steps at a handheld-style frame rate.
     const st = stepped(t, 6);
-    this.cyan.emissiveIntensity = 0.6 + Math.round(1 + Math.sin(st * 0.9)) * 0.4;
-    this.violet.emissiveIntensity = 0.6 + Math.round(1 + Math.sin(st * 0.7 + 2)) * 0.4;
+    this.cyan.emissiveIntensity = 0.12 + Math.round(1 + Math.sin(st * 0.9)) * 0.08;
+    this.violet.emissiveIntensity = 0.12 + Math.round(1 + Math.sin(st * 0.7 + 2)) * 0.08;
   }
 }

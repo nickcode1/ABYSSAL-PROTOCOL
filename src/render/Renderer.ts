@@ -3,6 +3,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { BAYER_GLSL } from '../graphics/materials';
 import type { Settings } from '../state/Settings';
 
@@ -32,6 +33,35 @@ const RetroShader = {
 };
 
 /**
+ * Colour grade in display space: split-tone (teal shadows, amber highlights),
+ * a touch of contrast and saturation, and a heavy vignette that sinks the
+ * screen edges into the abyss.
+ */
+const GradeShader = {
+  name: 'GradeShader',
+  uniforms: {
+    tDiffuse: { value: null as THREE.Texture | null },
+    uAspect: { value: 1.6 },
+  },
+  vertexShader: /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+  fragmentShader: /* glsl */ `
+    uniform sampler2D tDiffuse; uniform float uAspect; varying vec2 vUv;
+    void main(){
+      vec3 c = texture2D(tDiffuse, vUv).rgb;
+      float l = dot(c, vec3(0.299, 0.587, 0.114));
+      vec3 shadowTint = vec3(0.86, 0.98, 1.10);
+      vec3 lightTint = vec3(1.04, 1.0, 0.93);
+      c *= mix(shadowTint, lightTint, smoothstep(0.08, 0.6, l));
+      c = mix(vec3(l), c, 1.0);
+      c = (c - 0.5) * 1.08 + 0.5;
+      vec2 p = (vUv - 0.5) * vec2(uAspect, 1.0);
+      float v = smoothstep(1.05, 0.38, length(p * vec2(0.82, 1.0)));
+      c *= mix(0.18, 1.0, v);
+      gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
+    }`,
+};
+
+/**
  * Renders the scene into a low-resolution buffer and lets the browser upscale
  * the canvas with `image-rendering: pixelated`. The upscale factor is always a
  * whole number so every game pixel is the same size on screen.
@@ -40,6 +70,8 @@ export class Renderer {
   readonly gl: THREE.WebGLRenderer;
   private composer!: EffectComposer;
   private retroPass!: ShaderPass;
+  private gradePass!: ShaderPass;
+  private bloomPass!: UnrealBloomPass;
   private settings: Settings;
   /** Screen pixels per game pixel (1 in native mode). */
   scale = 1;
@@ -57,7 +89,7 @@ export class Renderer {
     this.gl = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
     this.gl.outputColorSpace = THREE.SRGBColorSpace;
     this.gl.toneMapping = THREE.ACESFilmicToneMapping;
-    this.gl.toneMappingExposure = 1.25;
+    this.gl.toneMappingExposure = 1.15;
     // Basic (unfiltered) shadow maps give hard, pixel-edged shadows.
     this.gl.shadowMap.type = THREE.BasicShadowMap;
     this.gl.domElement.classList.add('game-canvas');
@@ -76,7 +108,12 @@ export class Renderer {
     });
     this.composer = new EffectComposer(this.gl, target);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
+    // Bloom runs on the low-res HDR buffer, so halos come out chunky and then get dithered.
+    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.65, 0.4, 0.95);
+    this.composer.addPass(this.bloomPass);
     this.composer.addPass(new OutputPass());
+    this.gradePass = new ShaderPass(GradeShader);
+    this.composer.addPass(this.gradePass);
     this.retroPass = new ShaderPass(RetroShader);
     this.composer.addPass(this.retroPass);
   }
@@ -86,6 +123,7 @@ export class Renderer {
     this.settings = settings;
     this.gl.shadowMap.enabled = settings.shadows;
     this.retroPass.enabled = settings.dither;
+    this.bloomPass.enabled = settings.bloom;
     // Native res gets a gentler quantisation so it doesn't look broken.
     this.retroPass.uniforms.uLevels.value = settings.resolution === 'native' ? 24 : 14;
     document.body.classList.toggle('scanlines', settings.scanlines);
@@ -127,6 +165,7 @@ export class Renderer {
     this.internal.w = iw;
     this.internal.h = ih;
     this.camera.aspect = iw / ih;
+    this.gradePass.uniforms.uAspect.value = iw / ih;
     this.camera.updateProjectionMatrix();
     document.documentElement.style.setProperty('--px', `${this.scale}px`);
     this.onResize?.(iw, ih, this.scale);

@@ -1,12 +1,21 @@
 import * as THREE from 'three';
 
+/** Camera yaw: looking in from the south-west, so corridors run diagonally like an isometric diorama. */
+export const VIEW_YAW = Math.PI / 4;
+const HORIZ = 13.6;
+const HEIGHT = 14.0;
+
 /**
- * Angled top-down follow camera (~54° pitch). Leads slightly toward the aim
- * point so you can see where you're shining the lamp, with trauma-based shake.
+ * Isometric-style follow camera (45° yaw, ~46° pitch). Leads slightly toward
+ * the aim point so you can see where you're shining the lamp, with
+ * trauma-based shake.
  */
 export class CameraRig {
   readonly camera: THREE.PerspectiveCamera;
-  private readonly offset = new THREE.Vector3(0, 15.6, 11.5);
+  private readonly offset = new THREE.Vector3(-Math.sin(VIEW_YAW) * HORIZ, HEIGHT, Math.cos(VIEW_YAW) * HORIZ);
+  /** Ground-plane directions of screen-right and screen-down (for camera-relative movement). */
+  readonly right = new THREE.Vector2(Math.cos(VIEW_YAW), Math.sin(VIEW_YAW));
+  readonly down = new THREE.Vector2(-Math.sin(VIEW_YAW), Math.cos(VIEW_YAW));
   private readonly focus = new THREE.Vector3();
   private readonly desired = new THREE.Vector3();
   private trauma = 0;
@@ -15,7 +24,7 @@ export class CameraRig {
   attract = false;
 
   constructor() {
-    this.camera = new THREE.PerspectiveCamera(36, window.innerWidth / window.innerHeight, 0.5, 220);
+    this.camera = new THREE.PerspectiveCamera(34, window.innerWidth / window.innerHeight, 0.5, 220);
   }
 
   snapTo(p: THREE.Vector3): void {

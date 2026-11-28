@@ -56,11 +56,39 @@ src/
 
 ## Art direction rules
 
-- Every texture comes from `PixelTextureGenerator`. It is drawn at 8–64 px in the shared `PAL` palette and sampled with `NearestFilter`, with no mipmaps.
-- Lit surfaces use `toon()`, which is `MeshToonMaterial` with a 4-step ramp. Screens, LEDs and glows use `glow()`, which is unlit.
-- Geometry is boxes and low-segment cylinders. No smooth capsules or spheres.
+The style target is the reference image: a dark, rusted deep-sea station in an isometric "HD pixel-art" look.
+
+**Camera**
+- The camera is isometric-style, looking in from the south-west with a 45° yaw and about a 46° pitch (`CameraRig.VIEW_YAW`). WASD moves relative to the screen.
+- Walls the camera looks at are full height (`WALL_HEIGHT` 2.5). Walls between the camera and a room are cut down to a low parapet (`Level.isFront`).
+- Tall walls dissolve in an ordered-dither hole wherever they hide the player (`occluding()` in `materials.ts`).
+
+**Palette**
+- Weathered warm metal (`PAL.metal0–6`) with grime, rust and brass.
+- Light comes from amber caged lamps, green CRT screens, and cyan bioluminescence in the glass observation domes.
+- The trench outside is pitch black.
+
+**Textures**
+- Every texture comes from `PixelTextureGenerator`. It is drawn in the shared `PAL` palette, using noise plus ordered-dither ramps, so shading looks hand-placed.
+- Textures are 64 px per cell for floors, walls and doors, sampled with `NearestFilter` and no mipmaps.
+
+**Lighting**
+- Lit surfaces use `toon()`, which is `MeshToonMaterial` with a 4-step ramp.
+- Bulbs, coral and screens use `hdr()` or `glow()`, which are unlit. HDR values above 1 feed the bloom pass.
+- Every light emitter registers a `LightSource`. A fixed `LightPool` of 12 real point lights follows the player, so dozens of lamps cost the same as 12.
+
+**Post-processing**
+- The chain is: low-res render → bloom → ACES → colour grade (teal shadows, amber highlights, vignette) → Bayer dither and quantise → integer upscale.
+
+**Geometry and animation**
+- Geometry is boxes, low-segment cylinders and faceted polyhedra. There are no smooth capsules or plastic.
 - Props and characters animate on `stepped(t, fps)` (8–12 FPS). The camera and movement stay smooth.
 - Transparency is dithered (Bayer threshold or alpha-tested textures), never smooth alpha.
+
+**HUD**
+- Portrait, a heart icon with the integrity bar, and an icon slot row sit top-left.
+- A framed minimap sits top-right. It reveals each wing as you enter it.
+- Every widget uses the gunmetal bevel frame (`.hud-frame`).
 
 ## Design principles
 

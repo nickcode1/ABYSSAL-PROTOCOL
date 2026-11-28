@@ -22,9 +22,9 @@
  *  (space) open water / void
  */
 export const CELL = 2;
-export const WALL_HEIGHT = 1.9;
+export const WALL_HEIGHT = 2.5;
 /** Walls between the camera and the room are cut down so you can see inside (diorama cutaway). */
-export const FRONT_WALL_HEIGHT = 0.75;
+export const FRONT_WALL_HEIGHT = 0.7;
 
 export type ChunkId = 'atrium' | 'east';
 
@@ -97,3 +97,13 @@ export const DOORS: Record<string, DoorInfo> = {
   D: { label: 'E-WING', sub: 'GEOTHERMAL CORE', sealed: '' },
   K: { label: 'M-1', sub: 'MAINTENANCE', sealed: '', face: 'w', small: true },
 };
+
+/** Raw map character at a station-space cell, across every chunk (' ' = open water). */
+export function stationCell(c: number, r: number): string {
+  for (const ch of CHUNKS) {
+    const row = ch.grid[r - ch.offset.r];
+    const v = row?.[c - ch.offset.c];
+    if (v !== undefined && v !== ' ') return v;
+  }
+  return ' ';
+}

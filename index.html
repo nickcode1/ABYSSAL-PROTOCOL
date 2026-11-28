@@ -15,20 +15,26 @@
       <div id="world-labels"></div>
 
       <div id="hud" class="hidden">
-        <div id="objective" class="panel">
+        <div id="vitals">
+          <div id="portrait-frame" class="hud-frame"><img id="hud-portrait" alt="" /></div>
+          <div id="vitals-col">
+            <div class="vrow" id="v-suit"><img class="vicon" id="icon-heart" alt="" /><div class="vbar hud-frame"><i id="suit-fill"></i></div></div>
+            <div class="vrow hidden" id="v-o2"><img class="vicon" id="icon-o2" alt="" /><div class="vbar o2 hud-frame"><i id="o2-fill"></i></div></div>
+            <div id="slots">
+              <div id="tool-slots"></div>
+              <div class="slot-i hud-frame" id="lamp-slot"><img id="icon-lamp" alt="" /><span class="key">F</span></div>
+              <div class="slot-i hud-frame" id="dossier-chip"><img id="icon-dossier" alt="" /><span class="key">TAB</span><span id="dossier-new"></span></div>
+            </div>
+          </div>
+        </div>
+        <div id="objective">
           <div class="kicker">OBJECTIVE</div>
           <div id="objective-text"></div>
         </div>
         <div id="top-right">
+          <div id="minimap-frame" class="hud-frame"><canvas id="minimap"></canvas></div>
+          <div id="map-area"></div>
           <div id="station"><span class="kicker">HUB LOAD</span><div id="stage-bar"></div><span id="stage-label"></span></div>
-          <div id="dossier-chip"><kbd>TAB</kbd> dossier<span id="dossier-new"></span></div>
-        </div>
-        <div id="status">
-          <div id="tool-wheel"></div>
-          <div id="tool"><img id="tool-icon" alt="" /><span id="tool-name"></span></div>
-          <div class="vital" id="v-o2"><span>O₂</span><div class="bar"><i id="o2-fill"></i></div></div>
-          <div class="vital" id="v-suit"><span>SUIT</span><div class="bar suit"><i id="suit-fill"></i></div></div>
-          <div id="lamp-off">LAMP OFF <kbd>F</kbd></div>
         </div>
         <div id="toasts"></div>
         <div id="hint"></div>
@@ -102,6 +108,7 @@
           <label class="row">Dithering <button id="btn-dither" class="btn"></button></label>
           <label class="row">CRT scanlines <button id="btn-scan" class="btn"></button></label>
           <label class="row">Shadows <button id="btn-shadows" class="btn"></button></label>
+          <label class="row">Glow <button id="btn-bloom" class="btn"></button></label>
           <label class="row">Show FPS <button id="btn-fps" class="btn"></button></label>
           <label class="row">Volume <input id="vol" type="range" min="0" max="1" step="0.05" /></label>
           <div class="controls">

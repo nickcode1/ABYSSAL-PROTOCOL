@@ -83,6 +83,8 @@ export class BurstParticles {
     size: number,
     private readonly drag = 1.5,
     private readonly gravity = 0,
+    /** Additive suits sparks; opaque dithered puffs suit steam/dust (overlaps don't blow out to white). */
+    additive = true,
   ) {
     const geo = new THREE.BufferGeometry();
     this.pos = new Float32Array(capacity * 3);
@@ -95,7 +97,7 @@ export class BurstParticles {
     this.material = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
-      blending: THREE.AdditiveBlending,
+      blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
       uniforms: { uColor: { value: color }, uSize: { value: size }, uScale: { value: 180 } },
       vertexShader: /* glsl */ `
         attribute float aAlpha; uniform float uSize; uniform float uScale; varying float vA;

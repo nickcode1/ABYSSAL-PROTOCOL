@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Kit } from '../data/crew';
-import { glow, toon } from '../graphics/materials';
+import { facet, glow, hdr, toon } from '../graphics/materials';
 import { PAL, PixelCanvas, PixelTextureGenerator as Pix, hexStr, type PixelLook } from '../graphics/PixelTextureGenerator';
 
 export interface CharacterLook extends PixelLook {
@@ -112,51 +112,55 @@ export class CharacterModel {
     this.head.add(head);
   }
 
+  /** Brass dive helmet with a big cyan porthole, brass collar and shoulders, yellow air tank. */
   private buildDiver(look: CharacterLook, accent: THREE.Material): void {
-    const shell = toon({ map: Pix.helmet() });
-    const dome = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.4, 0.58, 8), shell);
-    dome.position.y = 0.3;
+    const brass = toon({ map: Pix.helmet() });
+    const brassDark = toon({ color: 0x5e4520 });
+    const dome = new THREE.Mesh(facet(new THREE.IcosahedronGeometry(0.39, 1)), brass);
+    dome.scale.set(1, 0.95, 1);
+    dome.position.y = 0.34;
     dome.castShadow = true;
-    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.36, 0.14, 8), shell);
-    cap.position.y = 0.66;
-    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.44, 0.1, 8), toon({ color: 0xb07a48 }));
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.46, 0.14, 10), brassDark);
     collar.position.y = 0.0;
-    this.head.add(dome, cap, collar);
-    // Porthole visor: brass ring + glowing glass.
-    const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.06, 8), toon({ color: 0xd97706 }));
+    this.head.add(dome, collar);
+    // Porthole visor: brass ring, glassy cyan disc, a hard white glint.
+    const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.1, 12), brassDark);
     ring.rotation.x = Math.PI / 2;
-    ring.position.set(0, 0.3, 0.38);
-    const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.07, 8), glow(PAL.teal1));
+    ring.position.set(0, 0.34, 0.38);
+    const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.11, 12), hdr(0x34b8c8, 0.85));
     glass.rotation.x = Math.PI / 2;
-    glass.position.set(0, 0.3, 0.39);
-    const glint = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.02), glow(PAL.teal3));
-    glint.position.set(-0.06, 0.36, 0.43);
-    this.head.add(ring, glass, glint);
+    glass.position.set(0, 0.34, 0.39);
+    const shine = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 0.02), hdr(0xc8fff6, 1.5));
+    shine.position.set(-0.09, 0.43, 0.45);
+    this.head.add(ring, glass, shine);
     for (const side of [-1, 1]) {
-      const port = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.05, 6), glow(PAL.teal0));
+      const port = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.06, 8), glow(PAL.teal0));
       port.rotation.z = Math.PI / 2;
-      port.position.set(side * 0.38, 0.3, 0);
-      this.head.add(port);
+      port.position.set(side * 0.4, 0.36, 0.02);
+      const bolt = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.06), brassDark);
+      bolt.position.set(side * 0.3, 0.1, 0.28);
+      this.head.add(port, bolt);
     }
-    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.1, 0.1), glow(PAL.amber3));
-    lamp.position.set(0.24, 0.6, 0.22);
-    this.head.add(lamp);
-    // Tank backpack.
-    const pack = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.56, 0.24), accent);
-    pack.position.set(0, 0.74, -0.32);
+    // Shoulder pauldrons.
+    for (const arm of this.arms) {
+      const pad = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.12, 0.26), brassDark);
+      pad.position.y = 0.04;
+      arm.add(pad);
+    }
+    // Yellow air tank + brass valve on the back.
+    const pack = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.16), accent);
+    pack.position.set(0, 0.74, -0.28);
     pack.castShadow = true;
     this.body.add(pack);
-    for (const side of [-1, 1]) {
-      const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.62, 6), toon({ map: Pix.tank() }));
-      tank.position.set(side * 0.15, 0.76, -0.47);
-      tank.castShadow = true;
-      this.body.add(tank);
-    }
-    [PAL.teal3, PAL.amber2, PAL.amber2].forEach((c, i) => {
-      const led = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.02), glow(c));
-      led.position.set(-0.12 + i * 0.12, 0.92, -0.45);
-      this.body.add(led);
-    });
+    const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.6, 8), toon({ color: 0xc89a2a }));
+    tank.position.set(0, 0.76, -0.44);
+    tank.castShadow = true;
+    const valve = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.12), brassDark);
+    valve.position.set(0, 1.14, -0.44);
+    this.body.add(tank, valve);
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.08, 0.06), hdr(0xffe2b0, 1.4));
+    lamp.position.set(0.2, 0.86, 0.22);
+    this.body.add(lamp);
     void look;
   }
 
