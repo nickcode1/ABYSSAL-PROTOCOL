@@ -1,0 +1,862 @@
+import * as THREE from 'three';
+import { AudioEngine } from '../audio/AudioEngine';
+import { CREW, type CrewId } from '../data/crew';
+import { DIALOGUES, resolveText, type Effect } from '../data/dialogue';
+import { Npc } from '../entities/Npc';
+import { Player } from '../entities/Player';
+import { CameraRig } from '../render/CameraRig';
+import { Renderer } from '../render/Renderer';
+import { GameState, STAGES } from '../state/GameState';
+import { clearSave, readSave, writeSave } from '../state/Save';
+import { loadSettings, saveSettings, type Resolution } from '../state/Settings';
+import { Story } from '../story/Story';
+import { Flashlight } from '../systems/Flashlight';
+import { Hazards } from '../systems/Hazards';
+import { InteractionSystem } from '../systems/Interaction';
+import { SWEET_MAX, SWEET_MIN, Welder } from '../systems/Welder';
+import { DialogueUI } from '../ui/DialogueUI';
+import { Dossier } from '../ui/Dossier';
+import { Hud, type ToolSlot } from '../ui/Hud';
+import { Keypad } from '../ui/Keypad';
+import { Menus } from '../ui/Menus';
+import { RelayPuzzle } from '../ui/RelayPuzzle';
+import { Terminal } from '../ui/Terminal';
+import { esc } from '../ui/dom';
+import { Exterior } from '../world/Exterior';
+import type { Level } from '../world/Level';
+import { BurstParticles, MarineSnow } from '../world/Particles';
+import { Station } from '../world/Station';
+import { separateActors } from './Collision';
+import { Input } from './Input';
+
+export type Mode = 'title' | 'intro' | 'play' | 'dialogue' | 'terminal' | 'dossier' | 'paused' | 'keypad' | 'relay' | 'respawn';
+
+export const TOOL_SCANNER = 0;
+export const TOOL_WELDER = 1;
+
+const IDLE_BARKS: Partial<Record<CrewId, string[]>> = {
+  thorne: ['Hold together. Just… hold together.', 'Six thousand metres. Six thousand.', 'The bridge logs can wait. They can wait.', 'Where are you, Mira…'],
+  toby: ['Is it getting colder? It feels colder.', 'I counted the rivets. Twice.', "Did you hear that? The hull's talking again.", 'Director, should I— no. Okay.'],
+  sato: ['Temps holding. Barely.', 'Come on, old girl…', "Whoever did this knew exactly which relay to hit."],
+};
+
+const SCAN_REACT: Partial<Record<CrewId, string>> = {
+  thorne: 'Point that scanner somewhere else, contractor.',
+  toby: 'H-hey! Is that thing pointed at me?!',
+  sato: 'Scanning me? Seriously? I just spent an hour in a cage.',
+};
+
+export interface Scannable {
+  id: string;
+  points: THREE.Vector3[];
+  need: number;
+  progress: number;
+  enabled?: () => boolean;
+  onReveal: () => void;
+  done: boolean;
+}
+
+/** Owns the scene, the main loop, modes and modals, and wires every system together. */
+export class Game {
+  readonly settings = loadSettings();
+  readonly state = new GameState();
+  readonly audio = new AudioEngine();
+  readonly input: Input;
+  readonly scene = new THREE.Scene();
+  readonly rig = new CameraRig();
+  readonly renderer: Renderer;
+  readonly station: Station;
+  readonly exterior: Exterior;
+  readonly snow: MarineSnow;
+  readonly dust: BurstParticles;
+  readonly sparks: BurstParticles;
+  readonly player: Player;
+  readonly npcs: Npc[] = [];
+  readonly flashlight: Flashlight;
+  readonly hazards: Hazards;
+  readonly welder: Welder;
+  readonly interactions = new InteractionSystem();
+  readonly scannables: Scannable[] = [];
+  readonly keyLight: THREE.DirectionalLight;
+  readonly tools: ToolSlot[] = [
+    { name: 'SCANNER', icon: 'scanner', owned: true },
+    { name: 'ARC WELDER', icon: 'welder', owned: false },
+    { name: 'MAG-TETHER', icon: 'tether', owned: false },
+    { name: 'HYDRO-SUIT', icon: 'suit', owned: false },
+  ];
+
+  readonly hud = new Hud();
+  readonly dialogue: DialogueUI;
+  readonly terminal: Terminal;
+  readonly keypad: Keypad;
+  readonly relay: RelayPuzzle;
+  readonly dossier: Dossier;
+  readonly menus: Menus;
+  readonly story: Story;
+
+  mode: Mode = 'title';
+  t = 0;
+  toolIndex = TOOL_SCANNER;
+  checkpoint = new THREE.Vector3();
+  private lastFrame = 0;
+  private aimPoint = new THREE.Vector3();
+  private hasAim = false;
+  private raycaster = new THREE.Raycaster();
+  private ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  private scanTime = new Map<CrewId, number>();
+  private scanTagUntil = new Map<CrewId, number>();
+  private barks = new Map<CrewId, { text: string; until: number }>();
+  private nextBark = new Map<CrewId, number>();
+  private wasScanning = false;
+  private wasWelding = false;
+  private fpsAccum = { frames: 0, time: 0, value: 60 };
+  private lastDenyToast = -10;
+  private sparkTimers: number[];
+  private timers: { at: number; fn: () => void }[] = [];
+  private currentChunk: Level | null = null;
+  private o2AlarmTimer = 0;
+  private forcedHint: { html: string; until: number } | null = null;
+  private hintState = { moved: false, scanned: false, dashed: false, playTime: 0 };
+
+  constructor(container: HTMLElement) {
+    this.input = new Input(container);
+    this.station = new Station();
+    const center = this.station.center();
+    const atrium = this.station.level('atrium');
+    this.checkpoint.copy(atrium.spawns['P']);
+
+    // --- atmosphere & lighting ---
+    // Low ambient (#102030-ish) so the lamp, beacons and emergency lighting carve the scene.
+    const water = new THREE.Color(0x050b14);
+    this.scene.background = water;
+    this.scene.fog = new THREE.FogExp2(water, 0.021);
+    this.scene.add(new THREE.HemisphereLight(0x3a5f86, 0x10161c, 1.6));
+    this.keyLight = new THREE.DirectionalLight(0x9cc8e8, 0.9);
+    const sc = this.keyLight.shadow.camera;
+    sc.left = -34;
+    sc.right = 34;
+    sc.top = 26;
+    sc.bottom = -26;
+    sc.near = 1;
+    sc.far = 90;
+    this.keyLight.shadow.mapSize.set(1024, 1024);
+    this.keyLight.shadow.bias = -0.0008;
+    this.keyLight.shadow.normalBias = 0.04;
+    this.scene.add(this.keyLight, this.keyLight.target);
+
+    // --- world ---
+    this.scene.add(this.station.group);
+    this.exterior = new Exterior(center, this.station.bounds(), this.state.rng);
+    this.scene.add(this.exterior.group);
+    this.snow = new MarineSnow(center, new THREE.Vector3(260, 14, 150), 2800);
+    this.scene.add(this.snow.points);
+    this.dust = new BurstParticles(120, new THREE.Color(0x9fc6d0), 0.3, 4, 0.2);
+    this.sparks = new BurstParticles(160, new THREE.Color(0xffb050), 0.16, 0.8, -9);
+    this.scene.add(this.dust.points, this.sparks.points);
+    this.sparkTimers = this.station.levels.flatMap((l) => l.sparkSources).map(() => 1 + Math.random() * 3);
+
+    // --- actors ---
+    this.player = new Player(this.checkpoint);
+    this.scene.add(this.player.model.root);
+    this.player.onFootstep = () => this.audio.footstep();
+    this.player.onDash = (p, dir) => {
+      this.audio.dash();
+      for (let i = 0; i < 12; i++)
+        this.dust.emit(p.x + (Math.random() - 0.5) * 0.5, 0.15, p.z + (Math.random() - 0.5) * 0.5, -dir.x * 2 + (Math.random() - 0.5) * 2, 0.6 + Math.random(), -dir.z * 2 + (Math.random() - 0.5) * 2, 0.6);
+    };
+
+    const thorne = new Npc(
+      'thorne',
+      atrium.spawns['1'],
+      {
+        kind: 'schedule',
+        points: [
+          { x: 28, z: 8, wait: 6, face: Math.PI * 0.85 },
+          { x: 16, z: 6.2, wait: 5, face: Math.PI },
+          { x: 34, z: 15, wait: 4, face: Math.PI / 2 },
+        ],
+      },
+      { speed: 1.8 },
+    );
+    const toby = new Npc('toby', atrium.spawns['2'], { kind: 'follow', target: () => thorne.position, distance: 2.4, idle: [] }, { speed: 2.6, nervous: true });
+    const east = this.station.level('east');
+    const satoSpawn = east.spawns['3'];
+    const sato = new Npc(
+      'sato',
+      satoSpawn,
+      {
+        kind: 'schedule',
+        points: [
+          { x: satoSpawn.x - 3, z: satoSpawn.z, wait: 3 },
+          { x: satoSpawn.x + 3, z: satoSpawn.z - 1, wait: 4, face: Math.PI },
+        ],
+      },
+      { speed: 2.0 },
+    );
+    this.npcs.push(thorne, toby, sato);
+    for (const n of this.npcs) {
+      this.scene.add(n.model.root);
+      this.nextBark.set(n.id, 6 + Math.random() * 8);
+    }
+
+    // --- systems ---
+    this.flashlight = new Flashlight(this.scene);
+    this.hazards = new Hazards(this.station, this.scene);
+    this.welder = new Welder(this.scene);
+    this.wireHazards();
+
+    this.renderer = new Renderer(container, this.scene, this.rig.camera, this.settings);
+    this.renderer.onResize = (iw, ih, scale) => {
+      for (const ps of [this.snow, this.dust, this.sparks, this.welder.particles]) ps.resize(ih);
+      this.hazards.resize(ih);
+      this.hud.setViewport(iw * scale, ih * scale);
+    };
+
+    // --- UI ---
+    this.dialogue = new DialogueUI(this.state, this.audio, (fx, npc) => this.applyEffects(fx, npc));
+    this.terminal = new Terminal(this.audio);
+    this.keypad = new Keypad(this.audio);
+    this.relay = new RelayPuzzle(this.audio, this.state.rng);
+    this.dossier = new Dossier(this.state);
+    this.menus = new Menus(
+      this.settings,
+      {
+        onDive: () => this.dive(),
+        onContinue: () => this.continueRun(),
+        onResume: () => this.setPaused(false),
+        onResolution: () => {
+          const order: Resolution[] = ['retro', 'crisp', 'native'];
+          this.settings.resolution = order[(order.indexOf(this.settings.resolution) + 1) % order.length];
+          this.applySettings();
+        },
+        onToggle: (key) => {
+          this.settings[key] = !this.settings[key];
+          this.applySettings();
+        },
+        onVolume: (v) => {
+          this.settings.volume = v;
+          this.audio.setVolume(v);
+          saveSettings(this.settings);
+        },
+      },
+      this.state.run.seed,
+    );
+    this.applySettings();
+    this.menus.setContinue(!!readSave());
+
+    this.story = new Story(this);
+    this.wireState();
+    this.registerNpcInteractions();
+    this.hud.setStage(0, false);
+    this.hud.setTools(this.tools, this.toolIndex);
+    this.story.refreshObjective();
+
+    this.rig.attract = true;
+    this.rig.snapTo(atrium.tablePos);
+    // Browsers unlock audio only on a gesture; covers ?autostart and suspended contexts.
+    window.addEventListener('pointerdown', () => {
+      if (this.mode === 'title') return;
+      this.audio.start();
+      this.audio.setVolume(this.settings.volume);
+    });
+    if (this.state.debug) {
+      console.info('[ABYSSAL] seed', this.state.run.seed, 'saboteur', this.state.run.saboteur, 'closet', this.state.secrets.closetCode);
+      (window as unknown as { __game: Game }).__game = this;
+    }
+    if (new URLSearchParams(location.search).has('autostart')) {
+      this.menus.hideTitle();
+      this.beginPlay(false);
+    }
+  }
+
+  start(): void {
+    const frame = (now: number) => {
+      requestAnimationFrame(frame);
+      const dt = this.lastFrame ? Math.min(0.05, (now - this.lastFrame) / 1000) : 0.016;
+      this.lastFrame = now;
+      this.update(dt);
+      this.renderer.render();
+      this.input.endFrame();
+    };
+    requestAnimationFrame(frame);
+  }
+
+  // =========================================================================
+  // Flow
+  // =========================================================================
+
+  private dive(): void {
+    clearSave();
+    this.audio.start();
+    this.audio.setVolume(this.settings.volume);
+    this.audio.uiConfirm();
+    this.menus.hideTitle();
+    this.mode = 'intro';
+    this.menus.playIntro(() => this.beginPlay(true));
+  }
+
+  /** Resume from the checkpoint save: restore state, rebuild the world from flags, skip the intro. */
+  private continueRun(): void {
+    const save = readSave();
+    if (!save) return this.dive();
+    this.audio.start();
+    this.audio.setVolume(this.settings.volume);
+    this.audio.uiConfirm();
+    this.state.restore(save);
+    this.checkpoint.set(save.checkpoint[0], 0, save.checkpoint[1]);
+    this.player.position.copy(this.checkpoint);
+    this.story.applyWorld(true);
+    this.hud.setStage(this.state.stage, false);
+    this.station.stageIntensity = 1 + this.state.stage * 0.6;
+    this.audio.stage = this.state.stage;
+    this.hud.setTools(this.tools, this.toolIndex);
+    this.story.refreshObjective();
+    this.hud.setObjective(this.state.objective);
+    this.hintState = { moved: true, scanned: true, dashed: true, playTime: 99 };
+    this.menus.hideTitle();
+    this.beginPlay(false, true);
+  }
+
+  private beginPlay(dramatic: boolean, resumed = false): void {
+    this.mode = 'play';
+    this.rig.attract = false;
+    this.rig.snapTo(this.player.position);
+    this.hud.show(true);
+    this.menus.setMenuCursor(false);
+    if (dramatic) {
+      this.audio.impact(1);
+      this.audio.alarm();
+      this.rig.shake(0.9);
+    }
+    if (resumed) this.state.toast('Suit systems restored from last checkpoint.', 'info');
+    else setTimeout(() => this.state.toast('TETHER SEVERED — your skiff is adrift. You are sealed inside Erebus-9.', 'alert'), dramatic ? 600 : 0);
+  }
+
+  private setPaused(p: boolean): void {
+    this.mode = p ? 'paused' : 'play';
+    this.menus.showPause(p);
+    this.menus.setMenuCursor(p);
+    if (p) this.silenceTools();
+  }
+
+  private applySettings(): void {
+    saveSettings(this.settings);
+    this.renderer.apply(this.settings);
+    this.flashlight.setShadows(this.settings.shadows);
+    this.keyLight.castShadow = this.settings.shadows;
+    this.menus?.refresh();
+  }
+
+  /** Open a modal UI mode (dialogue, terminal, keypad, relay). */
+  openModal(mode: Mode): void {
+    this.mode = mode;
+    this.menus.setMenuCursor(true);
+    this.silenceTools();
+  }
+
+  closeModal(): void {
+    this.mode = 'play';
+    this.menus.setMenuCursor(false);
+  }
+
+  private silenceTools(): void {
+    this.audio.setScanning(false);
+    this.audio.setWelding(false);
+    this.wasScanning = false;
+    this.wasWelding = false;
+  }
+
+  /** Game-time scheduler (pauses with the game, unlike setTimeout). */
+  after(seconds: number, fn: () => void): void {
+    this.timers.push({ at: this.t + seconds, fn });
+  }
+
+  save(): void {
+    if (writeSave(this.state.snapshot([this.checkpoint.x, this.checkpoint.z]))) this.hud.saved();
+  }
+
+  equip(i: number): void {
+    this.toolIndex = i;
+    this.hud.setTools(this.tools, i, true);
+  }
+
+  forceHint(html: string, seconds: number): void {
+    this.forcedHint = { html, until: this.t + seconds };
+  }
+
+  npc(id: CrewId): Npc {
+    return this.npcs.find((n) => n.id === id)!;
+  }
+
+  addScannable(s: Omit<Scannable, 'progress' | 'done'>): void {
+    this.scannables.push({ ...s, progress: 0, done: false });
+  }
+
+  // =========================================================================
+  // State wiring
+  // =========================================================================
+
+  private wireState(): void {
+    const bus = this.state.bus;
+    bus.on('toast', ({ text, kind }) => {
+      this.hud.toast(text, kind);
+      if (kind === 'alert') this.audio.beep(330, 0.2, 0.1, 'sawtooth');
+      else this.audio.beep(kind === 'warn' ? 520 : 990, 0.06, 0.05, 'square');
+    });
+    bus.on('objective', (text) => {
+      this.hud.setObjective(text);
+      this.audio.beep(740, 0.08, 0.06, 'triangle');
+    });
+    bus.on('note', (n) => {
+      this.hud.dossierPing(n.title);
+      this.audio.discovery();
+    });
+    bus.on('flag', () => this.story.refreshObjective());
+    bus.on('stage', ({ stage, reason }) => {
+      this.hud.setStage(stage);
+      this.station.stageIntensity = 1 + stage * 0.6;
+      this.audio.stage = stage;
+      this.audio.impact(0.8 + stage * 0.1);
+      this.audio.creak();
+      this.rig.shake(0.7);
+      this.hud.toast(`${reason} — hub load now ${STAGES[stage]}`, 'alert', 4200);
+    });
+  }
+
+  private wireHazards(): void {
+    const near = (p: THREE.Vector3, r = 14) => Math.max(0, 1 - p.distanceTo(this.player.position) / r);
+    this.hazards.onBurst = (p) => this.audio.steam(near(p));
+    this.hazards.onArc = (p) => this.audio.arc(near(p, 16));
+    this.hazards.onHit = (kind) => {
+      this.audio.hurt();
+      this.rig.shake(kind === 'suffocation' ? 0.15 : 0.35);
+      const s = this.state;
+      s.chronicle.record('hazard', `Hurt by ${kind}`, { recklessness: 1 });
+      if (kind === 'steam' && s.setFlag('hint_steam')) s.toast('Scalding steam! Watch for the hiss and time your crossing — or dash through (Space).', 'warn');
+      if (kind === 'arc' && s.setFlag('hint_arc')) s.toast('Live arc! Time it, dash through — or kill the power at the junction box.', 'warn');
+      if (kind === 'suffocation' && s.setFlag('hint_o2')) s.toast('O₂ depleted! Get clear of the breach — refill at an O₂ station.', 'alert');
+    };
+    this.welder.onOverheat = () => {
+      this.audio.overheat();
+      this.player.integrity = Math.max(0, this.player.integrity - 6);
+      this.player.hurtFlash = 0.6;
+      this.rig.shake(0.2);
+      this.state.chronicle.record('weld', 'Overheated the welder', { recklessness: 1 });
+      if (this.state.setFlag('hint_overheat')) this.state.toast('Overheated! Feather the trigger — keep the needle in the green.', 'warn');
+    };
+    this.welder.onComplete = (p) => {
+      this.audio.uiConfirm();
+      this.state.chronicle.record('weld', `Welded: ${p.label}`, { diligence: 1 });
+    };
+  }
+
+  applyEffects(effects: Effect[], npc: CrewId): void {
+    const s = this.state;
+    for (const fx of effects) {
+      switch (fx.type) {
+        case 'flag':
+          s.setFlag(fx.flag);
+          break;
+        case 'note':
+          s.addNote(fx.id, fx.title, resolveText(fx.text, s));
+          break;
+        case 'objective':
+          s.setObjective(fx.text);
+          break;
+        case 'trust':
+          s.chronicle.adjustTrust(fx.npc, fx.amount);
+          break;
+        case 'trait':
+          s.chronicle.record('dialogue_trait', `${npc}: ${fx.trait}`, { [fx.trait]: fx.amount }, { npc });
+          break;
+        case 'stage':
+          s.advanceStage(fx.reason);
+          break;
+      }
+    }
+  }
+
+  // =========================================================================
+  // NPCs
+  // =========================================================================
+
+  private registerNpcInteractions(): void {
+    for (const npc of this.npcs) {
+      this.interactions.add({
+        id: `npc-${npc.id}`,
+        position: npc.position,
+        // Sato can be talked to through her grate while trapped.
+        range: npc.id === 'sato' ? 4.6 : 2.8,
+        promptHeight: 2.6,
+        label: () => `Talk to ${this.state.metCrew.has(npc.id) ? CREW[npc.id].short : npc.id === 'sato' && !this.state.has('sato_freed') ? 'the voice' : CREW[npc.id].name}`,
+        enabled: () => !!DIALOGUES[npc.id],
+        onInteract: () => this.talkTo(npc),
+      });
+    }
+  }
+
+  talkTo(npc: Npc): void {
+    const tree = DIALOGUES[npc.id];
+    if (!tree) return;
+    this.openModal('dialogue');
+    npc.talking = true;
+    npc.lookAt = this.player.position;
+    this.barks.delete(npc.id);
+    if (npc.id !== 'sato' || this.state.has('sato_freed')) this.state.meet(npc.id);
+    this.state.chronicle.record('talk', `Spoke with ${npc.name}`, {}, { npc: npc.id, once: `talk_${npc.id}` });
+    this.player.aimDir.copy(npc.position).sub(this.player.position).setY(0).normalize();
+    this.dialogue.open(tree, () => {
+      npc.talking = false;
+      this.closeModal();
+    });
+  }
+
+  bark(id: CrewId, text: string, secs = 3.5): void {
+    this.barks.set(id, { text, until: this.t + secs });
+  }
+
+  // =========================================================================
+  // Per-frame
+  // =========================================================================
+
+  private update(dt: number): void {
+    const input = this.input;
+    const modeAtStart = this.mode;
+
+    // ---- global mode keys ----
+    if (modeAtStart === 'play') {
+      if (input.wasPressed('Escape')) this.setPaused(true);
+      else if (input.wasPressed('Tab', 'KeyM')) {
+        this.openModal('dossier');
+        this.dossier.show();
+        this.hud.clearDossierPing();
+        this.audio.beep(600, 0.05, 0.05);
+      }
+    } else if (modeAtStart === 'paused') {
+      if (input.wasPressed('Escape')) this.setPaused(false);
+    } else if (modeAtStart === 'dossier') {
+      if (input.wasPressed('Tab', 'KeyM', 'Escape')) {
+        this.dossier.hide();
+        this.closeModal();
+      }
+    } else if (modeAtStart === 'intro') {
+      this.menus.update(dt, input.wasPressed('Space', 'Escape', 'Enter'));
+    }
+
+    this.updateFps(dt);
+    if (this.mode === 'paused') return;
+    this.t += dt;
+    this.state.elapsed += dt;
+    const t = this.t;
+    const controlling = this.mode === 'play';
+
+    // ---- scheduled story beats ----
+    if (this.timers.length) {
+      const due = this.timers.filter((x) => x.at <= t);
+      this.timers = this.timers.filter((x) => x.at > t);
+      due.forEach((x) => x.fn());
+    }
+
+    // ---- aim ----
+    this.raycaster.setFromCamera(input.ndc, this.rig.camera);
+    this.hasAim = !!this.raycaster.ray.intersectPlane(this.ground, this.aimPoint);
+
+    // ---- actors ----
+    const collision = this.station.collision;
+    const aim = controlling && this.hasAim ? this.aimPoint : null;
+    this.player.update(dt, controlling ? input : null, aim, collision);
+    for (const n of this.npcs) {
+      n.attendTo = controlling && n.position.distanceTo(this.player.position) < 2.9 ? this.player.position : null;
+      n.update(dt, collision);
+    }
+    for (let i = 0; i < this.npcs.length; i++) {
+      separateActors(this.player.position, this.player.radius, this.npcs[i].position, this.npcs[i].radius, !this.npcs[i].talking);
+      for (let j = i + 1; j < this.npcs.length; j++) separateActors(this.npcs[i].position, this.npcs[i].radius, this.npcs[j].position, this.npcs[j].radius, true);
+    }
+    collision.resolve(this.player.position, this.player.radius);
+
+    // ---- tools ----
+    const lmb = controlling && input.mouseDown(0);
+    const scanning = lmb && this.toolIndex === TOOL_SCANNER;
+    if (scanning !== this.wasScanning) {
+      this.audio.setScanning(scanning);
+      this.wasScanning = scanning;
+    }
+    this.flashlight.update(dt, t, this.player.position, this.player.aimDir, aim, scanning);
+    this.updateScan(dt, scanning);
+    const weld = this.welder.update(dt, t, controlling && this.toolIndex === TOOL_WELDER, lmb && this.toolIndex === TOOL_WELDER, this.player.position, this.player.aimDir);
+    if (weld.welding || this.wasWelding) this.audio.setWelding(weld.welding, weld.inZone);
+    this.wasWelding = weld.welding;
+    if (controlling) this.handleToolKeys();
+
+    // ---- hazards & world ----
+    this.hazards.update(dt, t, this.player);
+    if (this.hazards.inLeak && this.player.oxygen < 35) {
+      this.o2AlarmTimer -= dt;
+      if (this.o2AlarmTimer <= 0) {
+        this.o2AlarmTimer = 1;
+        this.audio.o2Alarm();
+      }
+    }
+    this.dust.update(dt);
+    this.updateSparks(dt);
+    this.station.update(t, dt);
+    this.exterior.update(t);
+    this.snow.update(t);
+    this.updateChunk();
+    this.updateCheckpoints();
+    if (controlling && this.player.integrity <= 0) this.suitBreach();
+
+    // ---- interaction ----
+    const target = controlling ? this.interactions.update(this.player.position, this.player.aimDir) : null;
+    if (controlling && target && input.wasPressed('KeyE')) target.onInteract();
+
+    // ---- modal UIs (only if open at frame start, so the opening key isn't re-consumed) ----
+    if (modeAtStart === 'dialogue') this.dialogue.update(dt, input);
+    if (modeAtStart === 'terminal') this.terminal.update(dt, input);
+    if (modeAtStart === 'keypad') this.keypad.update(dt, input);
+    if (modeAtStart === 'relay') this.relay.update(dt, input);
+
+    // ---- camera, light, labels, HUD ----
+    this.rig.update(dt, this.player.position, aim);
+    // Shadow frustum follows the player so every wing gets crisp shadows.
+    this.keyLight.position.set(this.player.position.x - 20, 34, this.player.position.z + 18);
+    this.keyLight.target.position.set(this.player.position.x, 0, this.player.position.z);
+    this.updateBarks(dt);
+    this.story.update(dt);
+    this.updateLabels(controlling ? this.interactions.current : null, weld);
+    this.hud.setModal(this.mode !== 'play');
+    this.hud.tick(dt);
+    if (controlling) this.updateHint(scanning);
+    this.hud.setVitals(this.player.oxygen, this.player.integrity, this.flashlight.on);
+    this.hud.setHurt(this.player.hurtFlash * 0.6);
+    this.hud.setCursor(input.screen.x, input.screen.y, scanning || weld.welding);
+    this.audio.update(dt);
+  }
+
+  private updateChunk(): void {
+    const chunk = this.station.chunkAt(this.player.position);
+    if (chunk && chunk !== this.currentChunk) {
+      this.currentChunk = chunk;
+      this.story.enterChunk(chunk);
+    }
+  }
+
+  private updateCheckpoints(): void {
+    if (this.mode !== 'play') return;
+    for (const l of this.station.levels)
+      for (const cp of l.checkpoints) {
+        if (cp.distanceTo(this.player.position) > 1.4 || cp.distanceTo(this.checkpoint) < 0.1) continue;
+        this.checkpoint.copy(cp);
+        this.save();
+        this.audio.beep(1320, 0.08, 0.06, 'triangle');
+      }
+  }
+
+  /** Integrity hit zero: fade out, wake at the last checkpoint. World progress is kept. */
+  private suitBreach(): void {
+    this.mode = 'respawn';
+    this.silenceTools();
+    this.audio.impact(0.7);
+    this.hud.fade(true, 'SUIT BREACH — EMERGENCY SEAL ENGAGED');
+    this.state.chronicle.record('breach', 'Suit breached; recovered at checkpoint', { recklessness: 2 });
+    this.after(1.6, () => {
+      this.player.position.copy(this.checkpoint);
+      this.player.velocity.set(0, 0, 0);
+      this.player.integrity = 100;
+      this.player.oxygen = 100;
+      this.player.hurtFlash = 0;
+      this.rig.snapTo(this.player.position);
+      this.hud.fade(false);
+      this.mode = 'play';
+      this.state.toast('Recovered at the last checkpoint. Your suit is patched.', 'info');
+    });
+  }
+
+  private updateHint(scanning: boolean): void {
+    if (this.forcedHint && this.forcedHint.until > this.t) {
+      this.hud.setHint(this.forcedHint.html);
+      return;
+    }
+    const h = this.hintState;
+    h.playTime += 1 / 60;
+    if (this.player.velocity.lengthSq() > 4) h.moved = true;
+    if (scanning) h.scanned = true;
+    if (this.player.isDashing) h.dashed = true;
+    let hint: string | null = null;
+    if (h.playTime < 1) hint = null;
+    else if (!h.moved) hint = '<kbd>WASD</kbd> move · <kbd>Mouse</kbd> aim lamp';
+    else if (!h.scanned) hint = '<kbd>Hold LMB</kbd> scan';
+    else if (!h.dashed && h.playTime > 20) hint = '<kbd>Space</kbd> dash';
+    this.hud.setHint(hint);
+  }
+
+  private handleToolKeys(): void {
+    const input = this.input;
+    let want = -1;
+    for (let i = 0; i < 4; i++) if (input.wasPressed(`Digit${i + 1}`)) want = i;
+    const wheel = input.consumeWheel();
+    if (wheel !== 0) {
+      const owned = this.tools.map((tl, i) => (tl.owned ? i : -1)).filter((i) => i >= 0);
+      const k = owned.indexOf(this.toolIndex);
+      want = owned[(k + wheel + owned.length) % owned.length];
+    }
+    if (want >= 0 && want !== this.toolIndex) {
+      if (this.tools[want].owned) {
+        this.equip(want);
+        this.audio.uiMove();
+      } else {
+        this.audio.deny();
+        if (this.t - this.lastDenyToast > 3) {
+          this.lastDenyToast = this.t;
+          this.state.toast('That multi-tool module has not been recovered yet.', 'warn');
+        }
+      }
+    }
+    if (input.wasPressed('KeyF')) {
+      this.flashlight.on = !this.flashlight.on;
+      this.audio.beep(this.flashlight.on ? 1200 : 700, 0.04, 0.06);
+    }
+  }
+
+  private updateScan(dt: number, scanning: boolean): void {
+    const s = this.state;
+    for (const npc of this.npcs) {
+      let st = this.scanTime.get(npc.id) ?? 0;
+      if (scanning && this.flashlight.inScanCone(npc.position, this.player.position, 9)) {
+        st += dt;
+        if (st >= 0.45) {
+          if (!this.scanTagUntil.has(npc.id) || this.scanTagUntil.get(npc.id)! < this.t) this.audio.scanTick();
+          this.scanTagUntil.set(npc.id, this.t + 2.5);
+          if (s.setFlag(`scanned_${npc.id}`)) {
+            s.chronicle.record('scan_crew', `Scanned ${npc.name} without asking`, { invasive: 2 }, { npc: npc.id, trust: -3 });
+            const react = SCAN_REACT[npc.id];
+            if (react && !npc.talking) this.bark(npc.id, react, 3.2);
+            s.addNote(`scan_${npc.id}`, `Biometrics: ${CREW[npc.id].short}`, `Scanner read ${CREW[npc.id].short}'s heart rate at ${this.heartRate(npc.id)} BPM.`);
+          }
+        }
+      } else st = Math.max(0, st - dt);
+      this.scanTime.set(npc.id, st);
+    }
+
+    // Generic scannables (keypad residue, …).
+    for (const sc of this.scannables) {
+      if (sc.done || (sc.enabled && !sc.enabled())) continue;
+      const hit = scanning && sc.points.some((p) => this.flashlight.inScanCone(p, this.player.position, 6));
+      sc.progress = hit ? sc.progress + dt : Math.max(0, sc.progress - dt * 0.5);
+      if (sc.progress >= sc.need) {
+        sc.done = true;
+        this.audio.scanTick();
+        sc.onReveal();
+      }
+    }
+
+    // Hidden conduit E-2 along the corridor wall.
+    const c = this.station.level('atrium').conduit!;
+    const found = s.has('saw_cut_conduit');
+    const hit = scanning && c.points.some((p) => this.flashlight.inScanCone(p, this.player.position, 9));
+    if (hit) c.reveal = Math.min(1, c.reveal + dt * 1.4);
+    else c.reveal = Math.max(found && !s.has('conduit_welded') ? 0.3 : 0, c.reveal - dt * 0.45);
+    c.group.visible = c.reveal > 0.01;
+    c.material.opacity = c.reveal * 0.9;
+    c.sparkMaterial.opacity = s.has('conduit_welded') ? 0 : c.reveal * (Math.sin(this.t * 40) > 0 ? 1 : 0.3);
+    if (!found && c.reveal >= 1) this.story.discoverConduit();
+  }
+
+  private updateSparks(dt: number): void {
+    const sources = this.station.levels.flatMap((l) => l.sparkSources);
+    sources.forEach((src, i) => {
+      this.sparkTimers[i] -= dt;
+      if (this.sparkTimers[i] > 0) return;
+      this.sparkTimers[i] = 1.2 + (Math.random() * 3.5) / (1 + this.state.stage * 0.5);
+      const n = 10 + Math.floor(Math.random() * 14);
+      for (let k = 0; k < n; k++) {
+        const a = Math.random() * Math.PI * 2;
+        const sp = 1 + Math.random() * 3;
+        this.sparks.emit(src.x, src.y, src.z, Math.cos(a) * sp, Math.random() * 3, Math.sin(a) * sp, 0.4 + Math.random() * 0.5);
+      }
+      const d = src.distanceTo(this.player.position);
+      if (d < 14) this.audio.zap(1 - d / 14);
+    });
+    this.sparks.update(dt);
+  }
+
+  /** Biometric reading. The saboteur's pulse runs a little hotter — subtle, but real. */
+  heartRate(id: CrewId): number {
+    const sab = (x: CrewId, a: number, b: number) => (this.state.isSaboteur(x) ? a : b);
+    const base: Partial<Record<CrewId, number>> = { thorne: sab('thorne', 109, 96), toby: 121, sato: sab('sato', 104, 92) };
+    return (base[id] ?? 82) + Math.round(Math.sin(this.t * 1.7 + id.length) * 3);
+  }
+
+  private updateBarks(dt: number): void {
+    if (this.mode !== 'play') return;
+    for (const npc of this.npcs) {
+      if (npc.talking) continue;
+      const left = (this.nextBark.get(npc.id) ?? 10) - dt;
+      this.nextBark.set(npc.id, left);
+      if (left > 0) continue;
+      this.nextBark.set(npc.id, 14 + Math.random() * 12);
+      if (npc.position.distanceTo(this.player.position) > 11) continue;
+      const custom = this.story.barkFor(npc.id);
+      const lines = custom ? [custom] : IDLE_BARKS[npc.id];
+      if (lines) this.bark(npc.id, lines[Math.floor(Math.random() * lines.length)]);
+    }
+  }
+
+  private updateLabels(
+    target: { id: string; position: THREE.Vector3; label: () => string; promptHeight?: number } | null,
+    weld: { target: { pos: THREE.Vector3; label: string; progress: number } | null; heat: number },
+  ): void {
+    const hud = this.hud;
+    const cam = this.rig.camera;
+    const v = new THREE.Vector3();
+    hud.beginLabels();
+    if (target && !weld.target) hud.label('prompt', v.copy(target.position).setY(target.promptHeight ?? 2.4), `<kbd>E</kbd>${esc(target.label())}`, 'prompt', cam);
+    for (const npc of this.npcs) {
+      const head = npc.model.height + 0.45;
+      const bark = this.barks.get(npc.id);
+      const isTarget = target?.id === `npc-${npc.id}`;
+      if (bark && bark.until > this.t && !npc.talking) hud.label(`bark-${npc.id}`, v.copy(npc.position).setY(head + (isTarget ? 0.7 : 0.1)), esc(bark.text), 'bark', cam);
+      else if (!isTarget && this.mode === 'play' && npc.position.distanceTo(this.player.position) < 4.5)
+        hud.label(`name-${npc.id}`, v.copy(npc.position).setY(head), esc(this.state.metCrew.has(npc.id) ? CREW[npc.id].short : '???'), 'name', cam);
+      if ((this.scanTagUntil.get(npc.id) ?? 0) > this.t) {
+        const hr = this.heartRate(npc.id);
+        const stress = hr > 115 ? 'HIGH' : hr > 100 ? 'ELEVATED' : 'MODERATE';
+        hud.label(`scan-${npc.id}`, v.copy(npc.position).setY(0.2), `<b>${esc(CREW[npc.id].short.toUpperCase())}</b> · HR <span class="hi">${hr}</span> BPM<br/>STRESS ${stress} · O₂ SAT 96%`, 'scan', cam);
+      }
+    }
+    const c = this.station.level('atrium').conduit!;
+    if (c.reveal > 0.5 && !this.state.has('conduit_welded')) hud.label('conduit', v.copy(c.cutPos).setY(2.2), '⚠ CONDUIT E-2 · <span class="hi">SEVERED</span>', 'scan', cam);
+
+    // Welder: gauge on the active target, small markers on nearby weld points.
+    if (this.toolIndex === TOOL_WELDER && this.mode === 'play') {
+      if (weld.target) {
+        const heatPct = Math.min(100, weld.heat * 100);
+        hud.label(
+          'weld',
+          v.copy(weld.target.pos).setY(weld.target.pos.y + 1.1),
+          `<span>${esc(weld.target.label)}</span><div class="heat ${weld.heat > SWEET_MAX ? 'hot' : ''}"><i class="zone" style="left:${SWEET_MIN * 100}%;width:${(SWEET_MAX - SWEET_MIN) * 100}%"></i><b class="needle" style="left:${heatPct}%"></b></div><div class="prog"><i style="width:${weld.target.progress * 100}%"></i></div>`,
+          'weld',
+          cam,
+        );
+      }
+      for (const p of this.welder.points) {
+        if (p.done || p === weld.target || (p.enabled && !p.enabled()) || p.pos.distanceTo(this.player.position) > 9) continue;
+        hud.label(`wm-${p.id}`, v.copy(p.pos).setY(p.pos.y + 0.4), '✕ WELD', 'weldmark', cam);
+      }
+    }
+    hud.endLabels();
+  }
+
+  private updateFps(dt: number): void {
+    const f = this.fpsAccum;
+    f.frames++;
+    f.time += dt;
+    if (f.time >= 0.5) {
+      f.value = f.frames / f.time;
+      f.frames = 0;
+      f.time = 0;
+    }
+    this.hud.setFps(this.settings.showFps && this.mode !== 'title', f.value);
+  }
+}

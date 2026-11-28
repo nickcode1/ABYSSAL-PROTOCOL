@@ -1,0 +1,107 @@
+import * as THREE from 'three';
+import type { Input } from '../core/Input';
+import type { CollisionWorld } from '../core/Collision';
+import { CharacterModel } from './CharacterModel';
+
+const SPEED = 5.4;
+const ACCEL = 38;
+const DASH_SPEED = 15;
+const DASH_TIME = 0.17;
+const DASH_COOLDOWN = 0.75;
+
+/** Vance — salvage contractor in a pressure suit. */
+export class Player {
+  readonly model = new CharacterModel({ suit: 0xd8732c, accent: 0x3d4b5e, skin: 0, hair: 0, diver: true, height: 1.02 });
+  readonly position: THREE.Vector3;
+  readonly velocity = new THREE.Vector3();
+  readonly radius = 0.42;
+  /** Unit vector the player is aiming/facing on the ground plane. */
+  readonly aimDir = new THREE.Vector3(0, 0, -1);
+  facing = Math.PI;
+  dashTimer = 0;
+  dashCooldown = 0;
+  private dashDir = new THREE.Vector3();
+  private move = new THREE.Vector2();
+  private stepTimer = 0;
+  integrity = 100;
+  oxygen = 100;
+  hurtFlash = 0;
+  onFootstep?: () => void;
+  onDash?: (p: THREE.Vector3, dir: THREE.Vector3) => void;
+
+  constructor(spawn: THREE.Vector3) {
+    this.position = this.model.root.position;
+    this.position.copy(spawn);
+  }
+
+  get isDashing(): boolean {
+    return this.dashTimer > 0;
+  }
+
+  update(dt: number, input: Input | null, aimPoint: THREE.Vector3 | null, world: CollisionWorld): void {
+    const axis = input ? input.moveAxis(this.move) : this.move.set(0, 0);
+
+    // Aim always follows the mouse; if there is no aim point, face the move direction.
+    if (aimPoint) {
+      const dx = aimPoint.x - this.position.x;
+      const dz = aimPoint.z - this.position.z;
+      const len = Math.hypot(dx, dz);
+      if (len > 0.3) this.aimDir.set(dx / len, 0, dz / len);
+    } else if (axis.lengthSq() > 0) this.aimDir.set(axis.x, 0, axis.y).normalize();
+
+    this.dashCooldown = Math.max(0, this.dashCooldown - dt);
+    if (input && this.dashCooldown <= 0 && (input.wasPressed('Space') || input.mousePressed(2))) {
+      if (axis.lengthSq() > 0) this.dashDir.set(axis.x, 0, axis.y).normalize();
+      else this.dashDir.copy(this.aimDir);
+      this.dashTimer = DASH_TIME;
+      this.dashCooldown = DASH_COOLDOWN;
+      this.onDash?.(this.position, this.dashDir);
+    }
+
+    if (this.dashTimer > 0) {
+      this.dashTimer -= dt;
+      this.velocity.copy(this.dashDir).multiplyScalar(DASH_SPEED);
+    } else {
+      const tx = axis.x * SPEED;
+      const tz = axis.y * SPEED;
+      const k = 1 - Math.exp(-ACCEL * dt * 0.25);
+      this.velocity.x += (tx - this.velocity.x) * k;
+      this.velocity.z += (tz - this.velocity.z) * k;
+    }
+
+    this.position.x += this.velocity.x * dt;
+    this.position.z += this.velocity.z * dt;
+    world.resolve(this.position, this.radius);
+
+    // Face aim direction smoothly (the suit's chest lamp points where you look).
+    const target = Math.atan2(this.aimDir.x, this.aimDir.z);
+    let d = target - this.facing;
+    d = Math.atan2(Math.sin(d), Math.cos(d));
+    this.facing += d * (1 - Math.exp(-18 * dt));
+    this.model.setFacing(this.facing);
+
+    const speed = Math.hypot(this.velocity.x, this.velocity.z);
+    this.model.animate(dt, speed / SPEED);
+    this.model.body.scale.set(1.02, this.isDashing ? 0.86 : 1.02, this.isDashing ? 1.18 : 1.02);
+
+    if (speed > 1 && !this.isDashing) {
+      this.stepTimer -= dt * (speed / SPEED);
+      if (this.stepTimer <= 0) {
+        this.stepTimer = 0.32;
+        this.onFootstep?.();
+      }
+    }
+    this.hurtFlash = Math.max(0, this.hurtFlash - dt);
+    // Suit slowly self-seals minor damage.
+    if (this.hurtFlash <= 0 && this.integrity > 0) this.integrity = Math.min(100, this.integrity + dt * 1.5);
+  }
+
+  knockback(from: THREE.Vector3, force: number, damage: number): void {
+    const dir = this.position.clone().sub(from).setY(0);
+    if (dir.lengthSq() < 1e-4) dir.set(0, 0, 1);
+    dir.normalize();
+    this.velocity.addScaledVector(dir, force);
+    this.integrity = Math.max(0, this.integrity - damage);
+    this.hurtFlash = 1.2;
+  }
+}

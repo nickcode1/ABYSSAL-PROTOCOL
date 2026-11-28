@@ -1,0 +1,246 @@
+import * as THREE from 'three';
+import { PixelTextureGenerator as Pix } from '../graphics/PixelTextureGenerator';
+import { STAGES, type ToastKind } from '../state/GameState';
+import { $ } from './dom';
+
+export interface ToolSlot {
+  name: string;
+  icon: 'scanner' | 'welder' | 'tether' | 'suit';
+  owned: boolean;
+}
+
+const MAX_TOASTS = 2;
+const OBJECTIVE_QUIET_AFTER = 7;
+const WHEEL_SHOW = 1.6;
+
+/**
+ * Heads-up display, built to stay out of the way: elements appear when they
+ * matter (bars when not full, tool wheel when switching, objective bright when
+ * it changes) and recede otherwise. Also owns world-anchored labels.
+ */
+export class Hud {
+  private root = $('hud');
+  private objective = $('objective');
+  private objectiveText = $('objective-text');
+  private station = $('station');
+  private stageBar = $('stage-bar');
+  private stageLabel = $('stage-label');
+  private dossierNew = $('dossier-new');
+  private dossierChip = $('dossier-chip');
+  private toolIcon = $<HTMLImageElement>('tool-icon');
+  private toolName = $('tool-name');
+  private toolWheel = $('tool-wheel');
+  private vO2 = $('v-o2');
+  private vSuit = $('v-suit');
+  private o2Fill = $('o2-fill');
+  private suitFill = $('suit-fill');
+  private lampOff = $('lamp-off');
+  private toasts = $('toasts');
+  private hint = $('hint');
+  private fps = $('fps');
+  private hurt = $('hurt');
+  private cursor = $('cursor');
+  private labelsRoot = $('world-labels');
+  private labels = new Map<string, { el: HTMLElement; html: string; used: boolean }>();
+  private v = new THREE.Vector3();
+  private vw = window.innerWidth;
+  private vh = window.innerHeight;
+  private objectiveAge = 0;
+  private wheelTimer = 0;
+  private stageTimer = 0;
+  private dossierTimer = 0;
+  private lastVitals = '';
+
+  constructor() {
+    this.stageBar.innerHTML = STAGES.map(() => '<i></i>').join('');
+    const root = document.documentElement.style;
+    root.setProperty('--cursor', `url(${Pix.icon('cursor')})`);
+    root.setProperty('--cursor-scan', `url(${Pix.icon('cursorScan')})`);
+  }
+
+  /** On-screen size of the game canvas (it can overhang the window by < 1 game pixel). */
+  setViewport(w: number, h: number): void {
+    this.vw = w;
+    this.vh = h;
+  }
+
+  show(visible: boolean): void {
+    this.root.classList.toggle('hidden', !visible);
+  }
+
+  /** Fade gameplay-only HUD bits while a dialogue/terminal/menu is open. */
+  setModal(on: boolean): void {
+    this.root.classList.toggle('modal', on);
+  }
+
+  /** Per-frame timers for elements that recede after a while. */
+  tick(dt: number): void {
+    this.objectiveAge += dt;
+    this.objective.classList.toggle('quiet', this.objectiveAge > OBJECTIVE_QUIET_AFTER);
+    this.wheelTimer -= dt;
+    this.toolWheel.classList.toggle('show', this.wheelTimer > 0);
+    this.stageTimer -= dt;
+    this.station.classList.toggle('alert', this.stageTimer > 0);
+    this.dossierTimer -= dt;
+    this.dossierChip.classList.toggle('ping', this.dossierTimer > 0);
+  }
+
+  setObjective(text: string): void {
+    this.objectiveText.textContent = text;
+    this.objectiveAge = 0;
+    this.objective.classList.remove('flash');
+    void this.objective.offsetWidth;
+    this.objective.classList.add('flash');
+  }
+
+  setStage(stage: number, announce = true): void {
+    [...this.stageBar.children].forEach((el, i) => {
+      el.classList.toggle('on', i <= stage);
+      el.classList.toggle('hot', stage >= 2);
+    });
+    this.stageLabel.textContent = STAGES[stage];
+    this.stageLabel.style.color = stage >= 2 ? 'var(--red)' : stage >= 1 ? 'var(--amber)' : '';
+    if (announce && stage > 0) this.stageTimer = 6;
+  }
+
+  /** Small badge on the dossier chip instead of a popup for every new clue. */
+  dossierPing(title: string): void {
+    this.dossierNew.textContent = `+ ${title}`;
+    this.dossierTimer = 4;
+  }
+
+  clearDossierPing(): void {
+    this.dossierTimer = 0;
+    this.dossierNew.textContent = '';
+  }
+
+  setVitals(o2: number, suit: number, lamp: boolean): void {
+    // Bars only appear when they aren't full — nothing to report otherwise.
+    const key = `${Math.round(o2)}|${Math.round(suit)}|${lamp}`;
+    if (key === this.lastVitals) return;
+    this.lastVitals = key;
+    this.vO2.classList.toggle('hidden', o2 >= 99.5);
+    this.vSuit.classList.toggle('hidden', suit >= 99.5);
+    this.o2Fill.style.width = `${o2}%`;
+    this.suitFill.style.width = `${suit}%`;
+    this.lampOff.classList.toggle('hidden', lamp);
+  }
+
+  /** Shows the equipped tool; the full wheel (owned tools only) appears briefly when switching. */
+  setTools(slots: ToolSlot[], active: number, announce = false): void {
+    const cur = slots[active];
+    this.toolIcon.src = Pix.icon(cur.icon);
+    this.toolName.textContent = cur.name;
+    const owned = slots.map((s, i) => ({ s, i })).filter((x) => x.s.owned);
+    this.toolWheel.innerHTML = owned
+      .map(({ s, i }) => `<div class="wheel-slot ${i === active ? 'active' : ''}"><img src="${Pix.icon(s.icon)}" alt="" /><span>${i + 1}</span></div>`)
+      .join('');
+    if (announce && owned.length > 1) this.wheelTimer = WHEEL_SHOW;
+  }
+
+  /** One short contextual tip at a time (or none). */
+  setHint(html: string | null): void {
+    if (html === null) {
+      this.hint.classList.add('gone');
+      return;
+    }
+    this.hint.classList.remove('gone');
+    if (this.hint.innerHTML !== html) this.hint.innerHTML = html;
+  }
+
+  toast(text: string, kind: ToastKind = 'info', ms = 3400): void {
+    const el = document.createElement('div');
+    el.className = `toast ${kind}`;
+    el.textContent = text;
+    this.toasts.appendChild(el);
+    while (this.toasts.children.length > MAX_TOASTS) this.toasts.firstElementChild!.remove();
+    setTimeout(() => {
+      el.classList.add('out');
+      setTimeout(() => el.remove(), 350);
+    }, ms);
+  }
+
+  private bannerTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /** Zelda-style "item get" card. */
+  itemGet(icon: Parameters<typeof Pix.icon>[0], name: string, desc: string): void {
+    ($('banner-icon') as HTMLImageElement).src = Pix.icon(icon);
+    $('banner-name').textContent = name;
+    $('banner-desc').textContent = desc;
+    const b = $('banner');
+    b.classList.remove('hidden');
+    if (this.bannerTimer) clearTimeout(this.bannerTimer);
+    this.bannerTimer = setTimeout(() => b.classList.add('hidden'), 3600);
+  }
+
+  /** Area name card shown once when entering a wing. */
+  area(name: string): void {
+    const el = $('area');
+    el.textContent = name;
+    el.classList.remove('show');
+    void el.offsetWidth;
+    el.classList.add('show');
+  }
+
+  saved(): void {
+    const el = $('saving');
+    el.classList.remove('hidden');
+    setTimeout(() => el.classList.add('hidden'), 1600);
+  }
+
+  fade(on: boolean, text = ''): void {
+    $('fade-text').textContent = text;
+    $('fade').classList.toggle('on', on);
+  }
+
+  setFps(visible: boolean, fps: number): void {
+    this.fps.classList.toggle('hidden', !visible);
+    if (visible) this.fps.textContent = `${fps.toFixed(0)} FPS`;
+  }
+
+  setHurt(amount: number): void {
+    this.hurt.style.opacity = String(Math.min(1, amount));
+  }
+
+  setCursor(x: number, y: number, scanning: boolean): void {
+    this.cursor.style.left = `${x}px`;
+    this.cursor.style.top = `${y}px`;
+    this.cursor.classList.toggle('scan', scanning);
+  }
+
+  // ---- world labels ------------------------------------------------------
+
+  beginLabels(): void {
+    for (const l of this.labels.values()) l.used = false;
+  }
+
+  label(id: string, world: THREE.Vector3, html: string, cls: string, camera: THREE.Camera): void {
+    this.v.copy(world).project(camera);
+    if (this.v.z > 1) return;
+    const x = Math.round((this.v.x * 0.5 + 0.5) * this.vw);
+    const y = Math.round((-this.v.y * 0.5 + 0.5) * this.vh);
+    let l = this.labels.get(id);
+    if (!l) {
+      const el = document.createElement('div');
+      this.labelsRoot.appendChild(el);
+      l = { el, html: '', used: true };
+      this.labels.set(id, l);
+    }
+    if (l.html !== html) {
+      l.el.innerHTML = html;
+      l.html = html;
+    }
+    l.el.className = `wl ${cls}`;
+    l.el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`;
+    l.used = true;
+  }
+
+  endLabels(): void {
+    for (const [id, l] of this.labels) {
+      if (!l.used) {
+        l.el.remove();
+        this.labels.delete(id);
+      }
+    }
+  }
+}

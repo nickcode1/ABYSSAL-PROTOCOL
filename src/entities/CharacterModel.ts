@@ -1,0 +1,298 @@
+import * as THREE from 'three';
+import type { Kit } from '../data/crew';
+import { glow, toon } from '../graphics/materials';
+import { PAL, PixelCanvas, PixelTextureGenerator as Pix, hexStr, type PixelLook } from '../graphics/PixelTextureGenerator';
+
+export interface CharacterLook extends PixelLook {
+  kit?: Kit[];
+  height?: number;
+  /** Heavy diving helmet + tank backpack (the player). */
+  diver?: boolean;
+}
+
+const ANIM_FPS = 10;
+const WALK = [1, 0, -1, 0];
+const BOB = [0, 1, 0, 1];
+const DIRS = 16;
+
+/**
+ * Chunky low-poly "toy" figure built from boxes, skinned with 16×16 pixel
+ * textures (face, suit, hair). Faces +Z. Poses update on a stepped 10 FPS clock
+ * while the figure itself glides smoothly, like a classic handheld sprite.
+ */
+export class CharacterModel {
+  readonly root = new THREE.Group();
+  readonly body = new THREE.Group();
+  readonly hand = new THREE.Object3D();
+  readonly height: number;
+  private legs: THREE.Group[] = [];
+  private arms: THREE.Group[] = [];
+  private head = new THREE.Group();
+  private faceMat: THREE.MeshToonMaterial | null = null;
+  private faceOpen: THREE.Texture | null = null;
+  private faceBlink: THREE.Texture | null = null;
+  private clock = 0;
+  private frame = 0;
+  private idleFrame = 0;
+  private blinkTimer = 2 + Math.random() * 3;
+
+  constructor(look: CharacterLook) {
+    const h = look.height ?? 1;
+    const kit = new Set(look.kit ?? []);
+    this.height = 1.75 * h;
+    this.root.add(this.body);
+    this.body.scale.setScalar(h);
+
+    const suitFront = toon({ map: Pix.suitFront(look) });
+    const suitPlain = toon({ map: Pix.suitPlain(look) });
+    const accent = toon({ map: Pix.plain(look.accent, 0.55) });
+    const skin = toon({ color: look.skin });
+
+    // ---- legs (pivot at hip) ----
+    for (const side of [-1, 1]) {
+      const leg = new THREE.Group();
+      leg.position.set(side * 0.15, 0.38, 0);
+      const thigh = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.3, 0.24), suitPlain);
+      thigh.position.y = -0.15;
+      const boot = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.12, 0.32), accent);
+      boot.position.set(0, -0.32, 0.03);
+      thigh.castShadow = boot.castShadow = true;
+      leg.add(thigh, boot);
+      this.body.add(leg);
+      this.legs.push(leg);
+    }
+
+    // ---- torso (+z face carries the jumpsuit details) ----
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.56, 0.42), [suitPlain, suitPlain, suitPlain, suitPlain, suitFront, suitPlain]);
+    torso.position.y = 0.66;
+    torso.castShadow = true;
+    this.body.add(torso);
+
+    // ---- arms (pivot at shoulder) ----
+    for (const side of [-1, 1]) {
+      const arm = new THREE.Group();
+      arm.position.set(side * 0.41, 0.9, 0);
+      const sleeve = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.38, 0.19), kit.has('labcoat') ? toon({ color: 0xe8eef2 }) : suitPlain);
+      sleeve.position.y = -0.18;
+      const glove = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 0.17), look.diver ? accent : skin);
+      glove.position.y = -0.42;
+      sleeve.castShadow = true;
+      arm.add(sleeve, glove);
+      this.body.add(arm);
+      this.arms.push(arm);
+    }
+    this.hand.position.set(0, -0.45, 0.08);
+    this.arms[1].add(this.hand);
+
+    // ---- head ----
+    this.head.position.y = 1.2;
+    this.body.add(this.head);
+    if (look.diver) this.buildDiver(look, accent);
+    else this.buildHead(look, kit, skin);
+    this.buildKit(look, kit);
+
+    // Hard-edged pixel blob shadow keeps characters grounded with shadows off.
+    const blob = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.2), new THREE.MeshBasicMaterial({ map: Pix.blob(), transparent: true, depthWrite: false }));
+    blob.rotation.x = -Math.PI / 2;
+    blob.position.y = 0.015;
+    blob.scale.setScalar(h);
+    this.root.add(blob);
+  }
+
+  private buildHead(look: CharacterLook, kit: Set<Kit>, skin: THREE.Material): void {
+    const glasses = kit.has('glasses');
+    this.faceOpen = Pix.face(look, false, glasses);
+    this.faceBlink = Pix.face(look, true, glasses);
+    this.faceMat = toon({ map: this.faceOpen });
+    const hair = toon({ map: Pix.hair(look) });
+    // +x, -x, +y, -y, +z (face), -z
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.56, 0.54), [hair, hair, hair, skin, this.faceMat, hair]);
+    head.position.y = 0.28;
+    head.castShadow = true;
+    this.head.add(head);
+  }
+
+  private buildDiver(look: CharacterLook, accent: THREE.Material): void {
+    const shell = toon({ map: Pix.helmet() });
+    const dome = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.4, 0.58, 8), shell);
+    dome.position.y = 0.3;
+    dome.castShadow = true;
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.36, 0.14, 8), shell);
+    cap.position.y = 0.66;
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.44, 0.1, 8), toon({ color: 0xb07a48 }));
+    collar.position.y = 0.0;
+    this.head.add(dome, cap, collar);
+    // Porthole visor: brass ring + glowing glass.
+    const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.06, 8), toon({ color: 0xd97706 }));
+    ring.rotation.x = Math.PI / 2;
+    ring.position.set(0, 0.3, 0.38);
+    const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.07, 8), glow(PAL.teal1));
+    glass.rotation.x = Math.PI / 2;
+    glass.position.set(0, 0.3, 0.39);
+    const glint = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.02), glow(PAL.teal3));
+    glint.position.set(-0.06, 0.36, 0.43);
+    this.head.add(ring, glass, glint);
+    for (const side of [-1, 1]) {
+      const port = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.05, 6), glow(PAL.teal0));
+      port.rotation.z = Math.PI / 2;
+      port.position.set(side * 0.38, 0.3, 0);
+      this.head.add(port);
+    }
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.1, 0.1), glow(PAL.amber3));
+    lamp.position.set(0.24, 0.6, 0.22);
+    this.head.add(lamp);
+    // Tank backpack.
+    const pack = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.56, 0.24), accent);
+    pack.position.set(0, 0.74, -0.32);
+    pack.castShadow = true;
+    this.body.add(pack);
+    for (const side of [-1, 1]) {
+      const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.62, 6), toon({ map: Pix.tank() }));
+      tank.position.set(side * 0.15, 0.76, -0.47);
+      tank.castShadow = true;
+      this.body.add(tank);
+    }
+    [PAL.teal3, PAL.amber2, PAL.amber2].forEach((c, i) => {
+      const led = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.02), glow(c));
+      led.position.set(-0.12 + i * 0.12, 0.92, -0.45);
+      this.body.add(led);
+    });
+    void look;
+  }
+
+  /** Accessories that give each crew member a unique silhouette. */
+  private buildKit(look: CharacterLook, kit: Set<Kit>): void {
+    const hair = toon({ map: Pix.hair(look) });
+    const acc = toon({ color: look.accent });
+    if (kit.has('coat') || kit.has('labcoat')) {
+      const lab = kit.has('labcoat');
+      const coatCol = lab ? 0xe8eef2 : new THREE.Color(look.suit).multiplyScalar(0.8).getHex();
+      // Open-front coat: plain sides/back, front face shows the suit through a gap.
+      const front = new PixelCanvas(16);
+      front.fill('rgba(0,0,0,0)').rect(0, 0, 5, 16, hexStr(coatCol)).rect(11, 0, 5, 16, hexStr(coatCol)).rect(4, 0, 1, 16, PAL.ink).rect(11, 0, 1, 16, PAL.ink);
+      if (lab) front.rect(1, 4, 3, 3, PAL.steel4);
+      const coat = toon({ color: coatCol });
+      const frontMat = toon({ map: front.texture(), transparent: true, alphaTest: 0.5 });
+      const shell = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.58, 0.46), [coat, coat, coat, coat, frontMat, coat]);
+      shell.position.y = 0.66;
+      shell.castShadow = true;
+      this.body.add(shell);
+      const tails = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.3, 0.46), [coat, coat, coat, coat, frontMat, coat]);
+      tails.position.y = 0.26;
+      tails.castShadow = true;
+      this.body.add(tails);
+      const collar = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.1, 0.5), coat);
+      collar.position.y = 0.97;
+      this.body.add(collar);
+    }
+    if (kit.has('cap')) {
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.16, 0.58), acc);
+      cap.position.y = 0.6;
+      const brim = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.05, 0.24), acc);
+      brim.position.set(0, 0.54, 0.36);
+      this.head.add(cap, brim);
+    }
+    if (kit.has('bun')) {
+      const bun = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.22, 0.22), hair);
+      bun.position.set(0, 0.6, -0.22);
+      this.head.add(bun);
+    }
+    if (kit.has('goggles')) {
+      const band = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.08, 0.56), toon({ color: 0x18181b }));
+      band.position.y = 0.48;
+      this.head.add(band);
+      for (const side of [-1, 1]) {
+        const lens = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 0.06), glow(PAL.amber2));
+        lens.position.set(side * 0.13, 0.48, 0.29);
+        this.head.add(lens);
+      }
+    }
+    if (kit.has('headset')) {
+      for (const side of [-1, 1]) {
+        const ear = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.2, 0.2), toon({ color: 0x18181b }));
+        ear.position.set(side * 0.33, 0.28, 0);
+        this.head.add(ear);
+      }
+      const antenna = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.42, 0.04), toon({ color: 0x18181b }));
+      antenna.position.set(0.34, 0.6, -0.04);
+      const tip = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.08), glow(PAL.amber3));
+      tip.position.set(0.34, 0.83, -0.04);
+      const mic = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.24), toon({ color: 0x18181b }));
+      mic.position.set(0.3, 0.14, 0.18);
+      this.head.add(antenna, tip, mic);
+    }
+    if (kit.has('weldpack')) {
+      const pack = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.66, 0.34), toon({ map: Pix.plain(0xd97706, 0.5) }));
+      pack.position.set(0, 0.74, -0.38);
+      pack.castShadow = true;
+      const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.8, 6), toon({ color: 0x3d4b5e }));
+      tank.position.set(0.22, 0.86, -0.6);
+      const hose = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.4), toon({ color: 0x18181b }));
+      hose.position.set(0.36, 0.6, -0.2);
+      this.body.add(pack, tank, hose);
+    }
+    if (kit.has('toolbelt')) {
+      const belt = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.1, 0.48), toon({ color: 0x4a2a1a }));
+      belt.position.y = 0.42;
+      this.body.add(belt);
+      for (const x of [-0.24, 0.24]) {
+        const pouch = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.1), toon({ color: 0x8b4a2b }));
+        pouch.position.set(x, 0.38, 0.26);
+        this.body.add(pouch);
+      }
+    }
+    if (kit.has('armband')) {
+      const band = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.1, 0.21), glow(PAL.red));
+      band.position.y = -0.1;
+      this.arms[0].add(band);
+    }
+  }
+
+  /** Snap visual facing to 16 directions for a crisp, sprite-like turn. */
+  setFacing(yaw: number): void {
+    const step = (Math.PI * 2) / DIRS;
+    this.root.rotation.y = Math.round(yaw / step) * step;
+  }
+
+  /** speed01: 0 idle … 1 full run. Poses only change on the stepped clock. */
+  animate(dt: number, speed01: number, opts: { talking?: boolean; nervous?: boolean } = {}): void {
+    // Blinks swap face frames rather than scaling geometry.
+    this.blinkTimer -= dt;
+    if (this.faceMat) {
+      const want = this.blinkTimer < 0.12 ? this.faceBlink : this.faceOpen;
+      if (this.faceMat.map !== want) {
+        this.faceMat.map = want;
+        this.faceMat.needsUpdate = true;
+      }
+      if (this.blinkTimer < 0) this.blinkTimer = 2 + Math.random() * 4;
+    }
+
+    this.clock += dt;
+    const frameDur = 1 / ANIM_FPS;
+    if (this.clock < frameDur) return;
+    this.clock %= frameDur;
+
+    const moving = speed01 > 0.15;
+    if (moving) {
+      this.frame = (this.frame + 1) % 4;
+      const swing = WALK[this.frame] * Math.min(1, speed01 + 0.3);
+      this.legs[0].rotation.x = swing * 0.55;
+      this.legs[1].rotation.x = -swing * 0.55;
+      this.arms[0].rotation.x = -swing * 0.7;
+      this.arms[1].rotation.x = swing * 0.7;
+      this.body.position.y = BOB[this.frame] * 0.05;
+      this.body.rotation.x = 0.1;
+      this.head.rotation.set(0, 0, 0);
+    } else {
+      this.idleFrame++;
+      for (const l of this.legs) l.rotation.x = 0;
+      for (const a of this.arms) a.rotation.x = 0;
+      this.body.rotation.x = 0;
+      // 2-frame breathing at ~2 FPS.
+      this.body.position.y = Math.floor(this.idleFrame / 5) % 2 === 0 ? 0 : 0.025;
+      this.head.rotation.z = opts.nervous ? (Math.floor(this.idleFrame / 3) % 2 === 0 ? 0.08 : -0.08) : 0;
+      this.head.rotation.x = opts.talking ? (Math.floor(this.idleFrame / 2) % 2 === 0 ? 0.08 : -0.04) : 0;
+      if (opts.talking) this.arms[1].rotation.x = Math.floor(this.idleFrame / 4) % 2 === 0 ? -0.5 : -0.2;
+    }
+  }
+}

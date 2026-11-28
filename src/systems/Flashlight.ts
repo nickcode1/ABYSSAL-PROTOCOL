@@ -1,0 +1,118 @@
+import * as THREE from 'three';
+import { BAYER_GLSL } from '../graphics/materials';
+
+const FLASH_ANGLE = 0.42;
+const SCAN_ANGLE = 0.5;
+const MIN_REACH = 3;
+const MAX_REACH = 12;
+export const SCAN_RANGE = 10;
+
+const WARM = new THREE.Color(0xffe2b0);
+const SCAN = new THREE.Color(0x4ff6ff);
+
+/**
+ * Mouse-aimed suit lamp. A real SpotLight lights the scene (and casts shadows on
+ * High quality) while an additive cone mesh fakes the volumetric beam. Holding
+ * the scanner morphs it into a wider cyan sweep.
+ */
+export class Flashlight {
+  readonly spot: THREE.SpotLight;
+  readonly beam: THREE.Mesh;
+  private beamMat: THREE.ShaderMaterial;
+  private origin = new THREE.Vector3();
+  private dir = new THREE.Vector3(0, 0, -1);
+  on = true;
+  scanBlend = 0;
+  private power = 1;
+
+  constructor(scene: THREE.Scene) {
+    this.spot = new THREE.SpotLight(0xffe2b0, 34, 22, FLASH_ANGLE, 0.55, 1.25);
+    this.spot.shadow.mapSize.set(1024, 1024);
+    this.spot.shadow.camera.near = 1.0;
+    this.spot.shadow.camera.far = 24;
+    this.spot.shadow.bias = -0.0006;
+    this.spot.shadow.normalBias = 0.03;
+    scene.add(this.spot, this.spot.target);
+
+    const geo = new THREE.ConeGeometry(1, 1, 10, 1, true);
+    geo.translate(0, -0.5, 0);
+    geo.rotateX(-Math.PI / 2);
+    this.beamMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      uniforms: {
+        uColor: { value: WARM.clone() },
+        uOpacity: { value: 0.12 },
+        uTime: { value: 0 },
+        uScan: { value: 0 },
+      },
+      vertexShader: /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+      // Pixel-dithered beam: coverage is an ordered-dither threshold, not a smooth alpha ramp.
+      fragmentShader: /* glsl */ `
+        uniform vec3 uColor; uniform float uOpacity; uniform float uTime; uniform float uScan; varying vec2 vUv;
+        ${BAYER_GLSL}
+        void main(){
+          float along = clamp(vUv.y, 0.0, 1.0); // 1 at the lamp, 0 at the far end
+          float a = uOpacity * pow(along, 1.1);
+          float t = floor(uTime * 10.0) / 10.0;   // stepped scan bands
+          float band = step(0.8, fract(along * 5.0 + t * 1.6));
+          a += uScan * band * 0.5;
+          if (a < bayer4(gl_FragCoord.xy)) discard;
+          gl_FragColor = vec4(uColor * 0.3, 1.0);
+        }`,
+    });
+    this.beam = new THREE.Mesh(geo, this.beamMat);
+    this.beam.frustumCulled = false;
+    this.beam.renderOrder = 5;
+    scene.add(this.beam);
+  }
+
+  setShadows(enabled: boolean): void {
+    this.spot.castShadow = enabled;
+  }
+
+  update(dt: number, t: number, playerPos: THREE.Vector3, aimDir: THREE.Vector3, aimPoint: THREE.Vector3 | null, scanning: boolean): void {
+    this.scanBlend += ((scanning ? 1 : 0) - this.scanBlend) * (1 - Math.exp(-10 * dt));
+    this.power += ((this.on || scanning ? 1 : 0) - this.power) * (1 - Math.exp(-14 * dt));
+    this.dir.copy(aimDir);
+    this.origin.set(playerPos.x + aimDir.x * 0.65, 1.55, playerPos.z + aimDir.z * 0.65);
+
+    let reach = MAX_REACH * 0.7;
+    if (aimPoint) reach = THREE.MathUtils.clamp(Math.hypot(aimPoint.x - playerPos.x, aimPoint.z - playerPos.z), MIN_REACH, MAX_REACH);
+    const target = new THREE.Vector3(playerPos.x + aimDir.x * reach, 0, playerPos.z + aimDir.z * reach);
+
+    this.spot.position.copy(this.origin);
+    this.spot.target.position.copy(target);
+    this.spot.angle = THREE.MathUtils.lerp(FLASH_ANGLE, SCAN_ANGLE, this.scanBlend);
+    this.spot.color.copy(WARM).lerp(SCAN, this.scanBlend);
+    // subtle handheld flicker
+    const flick = 1 - (Math.sin(t * 37) * Math.sin(t * 11) > 0.985 ? 0.3 : 0);
+    this.spot.intensity = 34 * this.power * flick;
+    this.spot.visible = this.power > 0.02;
+
+    const len = this.origin.distanceTo(target);
+    this.beam.position.copy(this.origin);
+    this.beam.lookAt(target);
+    const r = len * Math.tan(this.spot.angle) * 0.9;
+    this.beam.scale.set(r, r, len);
+    this.beam.visible = this.power > 0.02;
+    const u = this.beamMat.uniforms;
+    (u.uColor.value as THREE.Color).copy(WARM).lerp(SCAN, this.scanBlend);
+    u.uOpacity.value = (0.42 + this.scanBlend * 0.15) * this.power;
+    u.uTime.value = t;
+    u.uScan.value = this.scanBlend;
+  }
+
+  /** Is a ground-plane point inside the scanner cone? */
+  inScanCone(p: THREE.Vector3, playerPos: THREE.Vector3, range = SCAN_RANGE): boolean {
+    const dx = p.x - playerPos.x;
+    const dz = p.z - playerPos.z;
+    const d = Math.hypot(dx, dz);
+    if (d > range) return false;
+    if (d < 0.8) return true;
+    const cos = (dx * this.dir.x + dz * this.dir.z) / d;
+    return cos > Math.cos(SCAN_ANGLE + 0.08);
+  }
+}
