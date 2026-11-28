@@ -8,6 +8,8 @@ export interface ToolSlot {
   name: string;
   icon: 'scanner' | 'welder' | 'tether' | 'suit';
   owned: boolean;
+  /** Always-on gear (shown, never equipped). */
+  passive?: boolean;
 }
 
 const MAX_TOASTS = 2;
@@ -137,7 +139,7 @@ export class Hud {
     this.toolSlots.innerHTML = slots
       .map((s, i) => ({ s, i }))
       .filter((x) => x.s.owned)
-      .map(({ s, i }) => `<div class="slot-i hud-frame ${i === active ? 'active' : ''} ${i === active && announce ? 'pulse' : ''}" title="${s.name}"><img src="${Pix.icon(s.icon)}" alt="" /><span class="key">${i + 1}</span></div>`)
+      .map(({ s, i }) => `<div class="slot-i hud-frame ${i === active ? 'active' : ''} ${i === active && announce ? 'pulse' : ''}" title="${s.name}"><img src="${Pix.icon(s.icon)}" alt="" /><span class="key">${s.passive ? '·' : i + 1}</span></div>`)
       .join('');
   }
 

@@ -1,6 +1,7 @@
 import type { GameState } from '../state/GameState';
 import type { Trait } from '../state/Chronicle';
 import type { CrewId } from './crew';
+import { bram, mercer, rostova, sparks } from './dialogueWings';
 
 /**
  * Dialogue is pure data. Lines can be functions of GameState so the same tree
@@ -64,6 +65,7 @@ const thorne: DialogueTree = {
     if (!s.has('met_thorne')) return 'intro';
     if (s.has('scanned_thorne') && !s.has('thorne_scan_raised')) return 'scan_raised';
     if (s.has('core_online') && !s.has('m2_reported')) return 'after_core';
+    if (s.has('m2_reported') && !s.has('rostova_released') && !s.has('thorne_west')) return 'west_hint';
     if (s.has('console_checked') && !s.has('thorne_after_console')) return 'after_console';
     if (s.has('saw_cut_conduit') && !s.has('thorne_conduit')) return 'after_console';
     return 'repeat';
@@ -265,10 +267,29 @@ const thorne: DialogueTree = {
       text: 'As okay as anyone can be six kilometres down. Thank you for asking. Again.',
       next: null,
     },
+    west_hint: {
+      speaker: 'thorne',
+      text: "Julian Mercer has the last code I can't give you myself. He's in the West Wing — and Elena sealed it. Quarantine. If anyone can talk her into running the decon, it might as well be you. The intercom's by the west bulkhead.",
+      effects: [
+        { type: 'flag', flag: 'thorne_west' },
+        { type: 'note', id: 'west_hint', title: 'Code Gamma', text: 'Mercer (West Wing, Bio-Lab) holds Override Code Gamma. Rostova sealed the wing — try the W-1 intercom by the west bulkhead.' },
+      ],
+      next: null,
+    },
     repeat: {
       speaker: 'thorne',
       text: (s) =>
-        s.has('console_checked') ? 'The East Wing, contractor. Everything below this deck depends on that core.' : 'The status console by the north wall. Then the East Wing.',
+        s.has('north_power')
+          ? 'Sparks is out? And the comms array... gutted. Of course it is. Of course.'
+          : s.has('dock_drained')
+            ? "You drained the dock. The sub's sitting dry in her cradle — I can see her on the status board. We're close."
+            : s.has('has_suit')
+              ? "You've been outside? In the trench? ...Mira will want to know how the hull looks."
+              : s.has('m2_reported')
+                ? 'The West Wing. Elena and Julian. Then we see about the dock.'
+                : s.has('console_checked')
+                  ? 'The East Wing, contractor. Everything below this deck depends on that core.'
+                  : 'The status console by the north wall. Then the East Wing.',
       next: null,
     },
   },
@@ -603,7 +624,7 @@ const sato: DialogueTree = {
   },
 };
 
-export const DIALOGUES: Partial<Record<CrewId, DialogueTree>> = { thorne, toby, sato };
+export const DIALOGUES: Partial<Record<CrewId, DialogueTree>> = { thorne, toby, sato, rostova, mercer, sparks, bram };
 
 export function resolveText(t: Text, s: GameState): string {
   return typeof t === 'function' ? t(s) : t;

@@ -2,17 +2,27 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { CollisionWorld } from '../core/Collision';
 import { mulberry32 } from '../core/rng';
-import { CELL, DOORS, FRONT_WALL_HEIGHT, WALL_HEIGHT, stationCell, type ChunkDef, type ChunkId, type DoorInfo } from '../data/maps';
+import { CELL, DOOR_CHARS, DOORS, EXTERIOR_CHARS, FRONT_WALL_HEIGHT, WALL_HEIGHT, stationLookup, type ChunkDef, type ChunkId, type ConsoleStyle, type DoorInfo, type Theme } from '../data/maps';
 import { BAYER_GLSL, glow, hdr, occluding, stepped, toon } from '../graphics/materials';
 import { PAL, PixelCanvas, PixelTextureGenerator as Pix } from '../graphics/PixelTextureGenerator';
 import { flickerDim, type LightSource } from './LightPool';
+import { buildGlass, buildGrowBeds, buildMedBed, buildMoss, buildPod, buildSpecimenTank, buildSuitRack, buildVines, buildWallGrowth, type Pickup, type PodRef, type VineRef } from './build/bio';
+import { buildLever, buildPool, buildSub, buildTetherRig, buildWater, type LeverRef, type SubRef, type WaterRef } from './build/dock';
+import { buildExterior } from './build/exterior';
+import { buildCamera, buildSonar, buildTripwires, type CameraRef, type TripwireRef } from './build/security';
 
-/** Cells that block movement unless opened at runtime (doors, bridge, grates). */
-const SOLID = new Set(['#', 'W', 'N', 'S', 'Y', 'D', 'K', ' ', '~', '_', 'G', 'H']);
-const DOOR_CHARS = new Set(['N', 'S', 'Y', 'D', 'K']);
+/** Cells that block movement unless opened at runtime (doors, bridge, grates, vines, flood). */
+export const SOLID = new Set(['#', 'W', ' ', '~', '_', 'G', 'H', '"', '/', '%', '&', 'r', 'y', 'h', 's', '@', ...DOOR_CHARS]);
+/** Solid now, walkable later: walls treat these as part of the room. */
+const FUTURE_ROOM = new Set(['_', 'G', '&', '/']);
+/** Wall-like cells (built as bulkheads, decorated). */
+const WALLS = new Set(['#', 'H', '@']);
 const PIT = new Set(['~', '_']);
 /** Floor cells with nothing standing on them (safe spots for wall lamps and floor grates). */
-const PLAIN_FLOOR = new Set(['.', '=', 'P', '1', '2', '3', 'c', 'L']);
+export const PLAIN_FLOOR = new Set(['.', '=', 'P', '1', '2', '3', '4', '5', '6', '7', 'c', 'L', ':', 'f', '|', '8']);
+/** Console marker chars (screen style comes from the chunk). */
+const CONSOLE_CHARS = new Set(['C', 'R', 'Q', 'd', 'e']);
+const DEFAULT_STYLE: Record<string, ConsoleStyle> = { C: 'status', R: 'relay', Q: 'core', d: 'log', e: 'log' };
 
 const AMBER_LAMP = new THREE.Color(0xffbc70);
 
@@ -57,6 +67,7 @@ export interface Pylon {
 
 export interface ConsoleRef {
   ch: string;
+  style: ConsoleStyle;
   pos: THREE.Vector3;
   mode: 'idle' | 'alert' | 'ok';
   p: PixelCanvas;
@@ -65,7 +76,7 @@ export interface ConsoleRef {
   light: LightSource;
 }
 
-type Updater = (t: number, dt: number) => void;
+export type Updater = (t: number, dt: number) => void;
 
 /** Additive light shaft rendered as an ordered-dither pattern rather than a smooth gradient. */
 function ditherShaftMaterial(color: number, opacity: number): THREE.ShaderMaterial {
@@ -133,6 +144,7 @@ function spanTexture(src: THREE.Texture, w: number, h: number, ox = 0.5, oy = 0)
 export class Level {
   readonly id: ChunkId;
   readonly name: string;
+  readonly theme: Theme;
   readonly group = new THREE.Group();
   readonly grid: string[];
   readonly cols: number;
@@ -141,7 +153,7 @@ export class Level {
   readonly offR: number;
   readonly spawns: Record<string, THREE.Vector3> = {};
   readonly doors: DoorRef[] = [];
-  readonly vents: { pos: THREE.Vector3; phase: 0 | 1 }[] = [];
+  readonly vents: { pos: THREE.Vector3; phase: 0 | 1; kind?: 'steam' | 'smoker' }[] = [];
   /** Everything here that emits light; the shared LightPool lights the nearest ones. */
   readonly lightSources: LightSource[] = [];
   readonly sparkSources: THREE.Vector3[] = [];
@@ -158,6 +170,24 @@ export class Level {
   conduit: Conduit | null = null;
   coreOnline = false;
   bridgeExtended = false;
+  // ---- wing systems (filled by the theme builders in ./build) ----
+  vines: VineRef[] = [];
+  readonly pods: PodRef[] = [];
+  /** Collectable kit: 'suit', 'tether'. */
+  readonly pickups = new Map<string, Pickup>();
+  water: WaterRef | null = null;
+  readonly levers: LeverRef[] = [];
+  sub: SubRef | null = null;
+  readonly cameras: CameraRef[] = [];
+  tripwires: TripwireRef[] = [];
+  readonly droneSpawns: { pos: THREE.Vector3; light: LightSource }[] = [];
+  /** Dock flood level: 0 flooded, 1 knee-deep everywhere, 2 drained. */
+  flood = 0;
+  /** Wall lamps that only light once the wing has power (North Wing). */
+  private darkLamps: { src: LightSource; on: number }[] = [];
+  private emergency: LightSource[] = [];
+  private lampMats: { mat: THREE.MeshBasicMaterial; on: THREE.Color }[] = [];
+  powered = true;
   /** Raised by the station-stage system: more flicker, faster alarms. */
   stageIntensity = 1;
   private openCells = new Set<string>();
@@ -167,11 +197,13 @@ export class Level {
   private time = 0;
 
   constructor(
-    def: ChunkDef,
-    private readonly collision: CollisionWorld,
+    readonly def: ChunkDef,
+    readonly collision: CollisionWorld,
   ) {
     this.id = def.id;
     this.name = def.name;
+    this.theme = def.theme ?? 'station';
+    this.powered = this.theme !== 'security';
     const width = Math.max(...def.grid.map((r) => r.length));
     this.grid = def.grid.map((r) => r.padEnd(width, ' '));
     this.cols = width;
@@ -197,9 +229,9 @@ export class Level {
   }
 
   /** Like `cell`, but looks across chunk seams into neighbouring wings. */
-  private cellS(c: number, r: number): string {
+  cellS(c: number, r: number): string {
     const ch = this.cell(c, r);
-    return ch === ' ' ? stationCell(c + this.offC, r + this.offR) : ch;
+    return ch === ' ' ? (stationLookup(c + this.offC, r + this.offR)?.ch ?? ' ') : ch;
   }
 
   isSolid(c: number, r: number): boolean {
@@ -211,24 +243,45 @@ export class Level {
     return !this.isSolid(c, r);
   }
 
-  /** Walkable at build time, or will become walkable (so walls/trim treat it as floor). */
-  private isRoom(c: number, r: number): boolean {
-    const ch = this.cellS(c, r);
-    return !SOLID.has(ch) || ch === '_' || ch === 'G';
+  /** Open a single cell at runtime (vines recoiling, flood draining). */
+  setCellOpen(c: number, r: number, open: boolean): void {
+    const k = `${c},${r}`;
+    if (open) this.openCells.add(k);
+    else this.openCells.delete(k);
+  }
+
+  /**
+   * Walkable at build time, or will become walkable (so walls/trim treat it as
+   * floor). The open seabed outside never counts: hull walls facing the trench
+   * are cut down so you can always see into the wing. `ownOnly` ignores
+   * neighbouring chunks.
+   */
+  isRoom(c: number, r: number, ownOnly = false): boolean {
+    let ch = this.cell(c, r);
+    if (ch === ' ') {
+      if (ownOnly || this.theme === 'exterior') return false;
+      const hit = stationLookup(c + this.offC, r + this.offR);
+      if (!hit || hit.chunk.theme === 'exterior') return false;
+      ch = hit.ch;
+    }
+    if (EXTERIOR_CHARS.has(ch)) return false;
+    return !SOLID.has(ch) || FUTURE_ROOM.has(ch);
   }
 
   /**
    * The camera looks in from the south-west, so a wall whose room lies only to
    * its north/east sits between the camera and the room: it's cut down to a
    * low "front" wall (diorama cutaway). Walls we look *at* stay full height.
+   * Only this chunk's own rooms can make a wall full height, so the wall
+   * between two wings never towers over the one you're standing in.
    */
   isFront(c: number, r: number): boolean {
-    if (this.isRoom(c, r + 1) || this.isRoom(c - 1, r) || this.isRoom(c - 1, r + 1)) return false;
-    // Outer corners where a cut-down wall meets a full one stay full height to cap it.
-    return this.isRoom(c, r - 1) || this.isRoom(c + 1, r) || this.isRoom(c + 1, r - 1);
+    const own = (dc: number, dr: number) => this.isRoom(c + dc, r + dr, true);
+    if (own(0, 1) || own(-1, 0) || own(-1, 1) || own(1, 1) || own(-1, -1)) return false;
+    return this.isRoom(c, r - 1) || this.isRoom(c + 1, r) || this.isRoom(c + 1, r - 1) || this.isRoom(c, r + 1) || this.isRoom(c - 1, r);
   }
 
-  private hash(c: number, r: number): number {
+  hash(c: number, r: number): number {
     return ((((c + this.offC) * 73856093) ^ ((r + this.offR) * 19349663)) >>> 0) % 9973;
   }
 
@@ -241,6 +294,11 @@ export class Level {
     return new THREE.Box2(new THREE.Vector2(this.wx(0) - CELL, this.wz(0) - CELL), new THREE.Vector2(this.wx(this.cols), this.wz(this.rows)));
   }
 
+  /** Register a per-frame animation for something this chunk built. */
+  onUpdate(fn: Updater): void {
+    this.updaters.push(fn);
+  }
+
   update(t: number, dt: number): void {
     this.time = t;
     for (const u of this.updaters) u(t, dt);
@@ -251,11 +309,11 @@ export class Level {
     }
   }
 
-  private later(delay: number, fn: () => void): void {
+  later(delay: number, fn: () => void): void {
     this.pending.push({ at: this.time + delay, fn });
   }
 
-  private addLight(pos: THREE.Vector3, color: THREE.ColorRepresentation, intensity: number, distance: number, opts: Partial<LightSource> = {}): LightSource {
+  addLight(pos: THREE.Vector3, color: THREE.ColorRepresentation, intensity: number, distance: number, opts: Partial<LightSource> = {}): LightSource {
     const s: LightSource = { pos: pos.clone(), color: new THREE.Color(color), intensity, distance, ...opts };
     this.lightSources.push(s);
     return s;
@@ -312,16 +370,53 @@ export class Level {
     this.coreOnline = true;
   }
 
+  /** Drain the dock one stage. Deep cells become wadeable at 1; everything dries at 2. */
+  setFlood(level: number): void {
+    this.flood = level;
+    if (!this.water) return;
+    for (const [c, r] of this.water.deep) this.setCellOpen(c, r, level >= 1);
+  }
+
+  /** Knee-deep water at this local cell (slows the diver). */
+  isWading(c: number, r: number): boolean {
+    if (!this.water || this.flood >= 2) return false;
+    const ch = this.cell(c, r);
+    return ch === ':' || ch === '&';
+  }
+
+  /** Wing power (North Wing): wall lamps and bulbs come on, the red emergency strips go out. */
+  setPowered(on: boolean): void {
+    this.powered = on;
+    for (const l of this.darkLamps) l.src.intensity = on ? l.on : 0;
+    for (const e of this.emergency) e.intensity = on ? 0 : 7;
+    for (const m of this.lampMats) m.mat.color.copy(on ? m.on : new THREE.Color(0x1a0f08));
+  }
+
   // -------------------------------------------------------------------------
 
   private build(): void {
-    const floors: [number, number][] = [];
-    const grateFloors: [number, number][] = [];
-    const walls: [number, number][] = [];
-    const frontWalls: [number, number][] = [];
-    const windows: [number, number][] = [];
-    const foundation: [number, number][] = [];
-    const pits: [number, number][] = [];
+    if (this.theme === 'exterior') {
+      buildExterior(this);
+      return;
+    }
+    type Cells = [number, number][];
+    const L = () => [] as Cells;
+    const floors = L();
+    const grateFloors = L();
+    const walls = L();
+    const frontWalls = L();
+    const windows = L();
+    const foundation = L();
+    const pits = L();
+    const glass = L();
+    const vines = L();
+    const shallow = L();
+    const deep = L();
+    const pool = L();
+    const beds = L();
+    const moss = L();
+    const trips = L();
+    const cams = L();
 
     for (let r = 0; r < this.rows; r++) {
       for (let c = 0; c < this.cols; c++) {
@@ -332,21 +427,35 @@ export class Level {
           if (ch === '_') this.buildBridgeSegment(c, r);
           continue;
         }
+        if (ch === '%' || ch === 's' || ch === 'h') {
+          pool.push([c, r]);
+          if (ch === 's') this.sub = buildSub(this, this.cellCenter(c, r));
+          if (ch === 'h') this.levers.push(buildLever(this, this.cellCenter(c, r)));
+          continue;
+        }
         foundation.push([c, r]);
-        if (ch === '#' || ch === 'H') {
+        if (WALLS.has(ch)) {
           if (this.touchesRoom(c, r)) (this.isFront(c, r) ? frontWalls : walls).push([c, r]);
           if (ch === 'H') this.buildLeak(c, r);
+          if (ch === '@') cams.push([c, r]);
         } else if (ch === 'W') (this.isFront(c, r) ? frontWalls : windows).push([c, r]);
         else if (DOOR_CHARS.has(ch)) this.buildDoor(c, r, ch);
         else if (ch === 'G') {
           floors.push([c, r]);
           this.buildGrate(c, r);
-        } else {
+        } else if (ch === '"') glass.push([c, r]);
+        else {
+          if (ch === '/') vines.push([c, r]);
+          else if (ch === ':') shallow.push([c, r]);
+          else if (ch === '&') deep.push([c, r]);
+          else if (ch === 'g') beds.push([c, r]);
+          else if (ch === 'f') moss.push([c, r]);
+          else if (ch === '|') trips.push([c, r]);
           // A few plain plates beside back walls become drain grates, like a real deck.
           const besideWall = this.cell(c, r - 1) === '#' || this.cell(c + 1, r) === '#';
           const grate = ch === 'V' || ch === 'v' || (ch === '=' && this.hash(c, r) % 3 === 0) || (ch === '.' && besideWall && this.hash(c, r) % 6 === 0);
           (grate ? grateFloors : floors).push([c, r]);
-          this.buildMarker(c, r, ch);
+          this.marker(c, r, ch);
         }
       }
     }
@@ -358,8 +467,31 @@ export class Level {
     this.buildFrontWalls(frontWalls);
     this.buildViewports(windows);
     this.buildDressing();
+    buildGlass(this, glass);
+    this.vines = buildVines(this, vines);
+    buildGrowBeds(this, beds);
+    buildMoss(this, moss);
+    if (shallow.length || deep.length) this.water = buildWater(this, shallow, deep);
+    buildPool(this, pool);
+    this.tripwires = buildTripwires(this, trips);
+    for (const [c, r] of cams) this.cameras.push(buildCamera(this, c, r));
+    if (!this.powered) this.setPowered(false);
     if (this.id === 'atrium') this.buildConduit();
     this.updaters.push((t) => this.animateDoors(t));
+  }
+
+  /** Per-wing material tint: green-tinged rot in the Bio-Lab, wet blue in the dock, cold steel up north. */
+  private get tint(): { floor: number; wall: number } {
+    switch (this.theme) {
+      case 'bio':
+        return { floor: 0xc4d6be, wall: 0xb6ccb2 };
+      case 'dock':
+        return { floor: 0xaebccc, wall: 0xa6b6c6 };
+      case 'security':
+        return { floor: 0xb4bac8, wall: 0x9ea8ba };
+      default:
+        return { floor: 0xffffff, wall: 0xffffff };
+    }
   }
 
   private touchesRoom(c: number, r: number): boolean {
@@ -367,7 +499,7 @@ export class Level {
     return false;
   }
 
-  private instanced(
+  instanced(
     geo: THREE.BufferGeometry,
     mat: THREE.Material | THREE.Material[],
     cells: [number, number][],
@@ -394,7 +526,7 @@ export class Level {
   }
 
   /** Instanced mesh from explicit matrices (wall dressing). */
-  private instancedM(geo: THREE.BufferGeometry, mat: THREE.Material | THREE.Material[], list: THREE.Matrix4[], cast = false): THREE.InstancedMesh | null {
+  instancedM(geo: THREE.BufferGeometry, mat: THREE.Material | THREE.Material[], list: THREE.Matrix4[], cast = false): THREE.InstancedMesh | null {
     if (!list.length) return null;
     const mesh = new THREE.InstancedMesh(geo, mat, list.length);
     list.forEach((m, i) => mesh.setMatrixAt(i, m));
@@ -461,12 +593,12 @@ export class Level {
     for (let v = 0; v < 4; v++)
       this.instanced(
         geo,
-        toon({ map: Pix.deck(v) }),
+        toon({ map: Pix.deck(v), color: this.tint.floor }),
         floors.filter(([c, r]) => (this.hash(c, r) >> 2) % 4 === v),
         -0.12,
         { jitter: 0.1, turn: true },
       );
-    this.instanced(geo, toon({ map: Pix.grate(), emissive: 0x1a0802 }), grates, -0.12, { jitter: 0.08 });
+    this.instanced(geo, toon({ map: Pix.grate(), emissive: 0x1a0802, color: this.tint.floor }), grates, -0.12, { jitter: 0.08 });
   }
 
   /** Full-height bulkheads the camera looks at: three panel variants, all see-through near the player. */
@@ -478,7 +610,7 @@ export class Level {
       return h === 4 ? 1 : h === 5 ? 2 : 0;
     };
     for (let v = 0; v < 3; v++) {
-      const side = occluding(toon({ map: Pix.wall(v) }));
+      const side = occluding(toon({ map: Pix.wall(v), color: this.tint.wall }));
       this.instanced(new THREE.BoxGeometry(CELL, WALL_HEIGHT, CELL), [side, side, top, top, side, side], walls.filter((w) => variantOf(w) === v), WALL_HEIGHT / 2, {
         jitter: 0.1,
         cast: true,
@@ -494,7 +626,7 @@ export class Level {
     side.wrapT = THREE.RepeatWrapping;
     side.repeat.set(1, H / WALL_HEIGHT);
     side.needsUpdate = true;
-    const sideMat = toon({ map: side });
+    const sideMat = toon({ map: side, color: this.tint.wall });
     const topMat = toon({ map: Pix.wallTop() });
     this.instanced(new THREE.BoxGeometry(CELL, H, CELL), [sideMat, sideMat, topMat, topMat, sideMat, sideMat], walls, H / 2, { jitter: 0.1, cast: true });
   }
@@ -714,7 +846,10 @@ export class Level {
     const bulbs = L();
     const bulbsFlicker = L();
     const boxes: [THREE.Matrix4[], THREE.Matrix4[]] = [L(), L()];
+    const strips = L();
     const halos: number[] = [];
+    const growth: { pos: THREE.Vector3; tan: THREE.Vector3; out: THREE.Vector3; seed: number }[] = [];
+    const lampEvery = this.theme === 'bio' ? 5 : 4;
     const up = new THREE.Vector3(0, 1, 0);
     const one = new THREE.Vector3(1, 1, 1);
     const flickerSeed = 3.7 + this.offC * 0.31;
@@ -722,7 +857,7 @@ export class Level {
     for (let r = 0; r < this.rows; r++) {
       for (let c = 0; c < this.cols; c++) {
         const ch = this.cell(c, r);
-        if (ch !== '#' && ch !== 'H') continue;
+        if (!WALLS.has(ch)) continue;
         if (this.isFront(c, r) || !this.touchesRoom(c, r)) continue;
         for (const [dc, dr] of [
           [0, 1],
@@ -737,7 +872,7 @@ export class Level {
           const put = (list: THREE.Matrix4[], x: number, y: number, z: number) => list.push(new THREE.Matrix4().compose(at(x, y, z), q, one));
           const h = this.hash(c, r);
           put(base, 0, 0.08, 0.04);
-          if (ch === 'H') continue;
+          if (ch !== '#') continue;
           put(pipeA, 0, 1.96, 0.17);
           put(pipeB, 0, 2.2, 0.12);
           put(clamps, 0, 2.08, 0.06);
@@ -745,7 +880,7 @@ export class Level {
           const front = this.cellS(c + dc, r + dr);
           const along = dr !== 0 ? c + this.offC : r + this.offR;
           const nearDoor = DOOR_CHARS.has(this.cellS(c + tan.x, r + tan.z)) || DOOR_CHARS.has(this.cellS(c - tan.x, r - tan.z));
-          if (((along % 4) + 4) % 4 === 1 && PLAIN_FLOOR.has(front) && !nearDoor) {
+          if (((along % lampEvery) + lampEvery) % lampEvery === 1 && PLAIN_FLOOR.has(front) && !nearDoor) {
             put(plates, 0, 1.38, 0.03);
             put(caps, 0, 1.6, 0.13);
             put(caps, 0, 1.16, 0.13);
@@ -756,12 +891,19 @@ export class Level {
             put(flick ? bulbsFlicker : bulbs, 0, 1.38, 0.13);
             const hp = at(0, 1.38, 0.32);
             halos.push(hp.x, hp.y, hp.z);
-            this.addLight(at(0, 1.5, 1.0), AMBER_LAMP, 11, 9, { decay: 1.5, flicker: flick ? flickerSeed : 0 });
+            const lamp = this.addLight(at(0, 1.5, 1.0), AMBER_LAMP, 11, 9, { decay: 1.5, flicker: flick ? flickerSeed : 0 });
+            if (this.theme === 'security') {
+              this.darkLamps.push({ src: lamp, on: lamp.intensity });
+              // Red emergency strip at ankle height under every dead lamp.
+              this.emergency.push(this.addLight(at(0, 0.6, 0.9), 0xff3a22, 7, 8, { decay: 1.5 }));
+              put(strips, 0, 0.3, 0.06);
+            }
           } else if (h % 5 === 2) {
             put(drops, 0.62, 1.05, 0.17);
             put(elbows, 0.62, 1.96, 0.17);
             put(flanges, 0.62, 0.05, 0.17);
           } else if (h % 7 === 4) put(boxes[h % 2], -0.42, 0.95, 0.08);
+          if (this.theme === 'bio' && h % 3 !== 1) growth.push({ pos: face.clone(), tan: tan.clone(), out: out.clone(), seed: h });
         }
       }
     }
@@ -787,7 +929,16 @@ export class Level {
     this.instancedM(bulbGeo, bulbFlickerMat, bulbsFlicker);
     const on = new THREE.Color(0xffb45a).multiplyScalar(2.8);
     const off = new THREE.Color(0xffb45a).multiplyScalar(0.5);
-    this.updaters.push((t) => bulbFlickerMat.color.copy(flickerDim(t, flickerSeed, this.stageIntensity) ? off : on));
+    this.updaters.push((t) => {
+      if (this.powered) bulbFlickerMat.color.copy(flickerDim(t, flickerSeed, this.stageIntensity) ? off : on);
+    });
+    this.lampMats.push({ mat: bulbMat, on: on.clone() }, { mat: bulbFlickerMat, on: on.clone() });
+    if (strips.length) {
+      const stripMat = occluding(hdr(0xff2a1a, 1.6));
+      this.instancedM(new THREE.BoxGeometry(1.2, 0.06, 0.05), stripMat, strips);
+      this.updaters.push((t) => stripMat.color.set(0xff2a1a).multiplyScalar(this.powered ? 0.25 : Math.floor(stepped(t, 2) * 2) % 2 ? 1.6 : 1.1));
+    }
+    buildWallGrowth(this, growth);
     for (const k of [0, 1] as const) {
       const side = occluding(toon({ map: Pix.plain(0x403830, 0.5) }));
       this.instancedM(new THREE.BoxGeometry(0.44, 0.54, 0.14), [side, side, side, side, occluding(toon({ map: Pix.wallBox(k) })), side], boxes[k]);
@@ -801,6 +952,7 @@ export class Level {
       );
       pts.frustumCulled = false;
       this.group.add(pts);
+      if (this.theme === 'security') this.updaters.push(() => (pts.visible = this.powered));
     }
   }
 
@@ -819,7 +971,7 @@ export class Level {
     const door = new THREE.Group();
     door.position.copy(pos);
     door.rotation.y = Math.atan2(facing.x, facing.z);
-    const lamp = isEast ? PAL.red : ch === 'K' ? PAL.teal2 : PAL.amber2;
+    const lamp = info.lamp ?? (isEast ? PAL.red : ch === 'K' ? PAL.teal2 : PAL.amber2);
     let panel: THREE.Mesh;
     let H: number;
 
@@ -835,6 +987,13 @@ export class Level {
       }
       panel = new THREE.Mesh(new THREE.BoxGeometry(CELL * 0.8, H * 0.95, CELL * 0.9), toon({ map: Pix.door(lamp) }));
       panel.position.set(0, (H * 0.95) / 2, 0);
+      const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.12, 0.26), hdr(lamp, 2.4));
+      bulb.position.set(0, H + 0.3, 0);
+      door.add(bulb);
+      if (ch === 'Z' || ch === 'I') {
+        // Hull floodlight on the trench side of each airlock.
+        this.addLight(pos.clone().addScaledVector(facing, -CELL * 1.3).setY(2.2), 0x7ef9e6, 9, 10, { decay: 1.5, priority: 2 });
+      }
     } else {
       // Heavy bulkhead: the whole wall cell becomes a frame around a chamfered opening.
       H = WALL_HEIGHT;
@@ -886,7 +1045,7 @@ export class Level {
       door.add(bulb, hood);
       if (!isEast) {
         door.updateMatrixWorld(true);
-        this.addLight(door.localToWorld(new THREE.Vector3(0, oh + 0.2, CELL / 2 + 0.8)), lamp === PAL.teal2 ? 0x2ec4b6 : AMBER_LAMP, 6, 6, { decay: 1.6 });
+        this.addLight(door.localToWorld(new THREE.Vector3(0, oh + 0.2, CELL / 2 + 0.8)), lamp === PAL.amber2 ? AMBER_LAMP : new THREE.Color(lamp), 6, 6, { decay: 1.6 });
       }
 
       const panelShape = new THREE.Shape();
@@ -965,22 +1124,44 @@ export class Level {
     for (const d of this.doors) if (d.open >= 1) d.panel.position.x = d.panelBase.x + CELL * 0.78;
   }
 
-  private buildMarker(c: number, r: number, ch: string): void {
+  /** Props and spawns standing on a floor cell (also used by the trench builder). */
+  marker(c: number, r: number, ch: string): void {
     const p = this.cellCenter(c, r);
+    if (CONSOLE_CHARS.has(ch)) return this.buildConsole(p, ch);
     switch (ch) {
       case 'P':
       case '1':
       case '2':
       case '3':
+      case '4':
+      case '5':
+      case '6':
+      case '7':
         this.spawns[ch] = p;
+        break;
+      case '8':
+        this.droneSpawns.push({ pos: p, light: this.addLight(p.clone().setY(1.4), 0xff3020, 5, 7, { decay: 1.6, priority: 3 }) });
+        break;
+      case 't':
+        buildSpecimenTank(this, p);
+        break;
+      case '*':
+        this.pods.push(buildPod(this, p));
+        break;
+      case 'm':
+        buildMedBed(this, c, r, p);
+        break;
+      case 'u':
+        this.pickups.set('suit', buildSuitRack(this, c, r, p));
+        break;
+      case 'j':
+        this.pickups.set('tether', buildTetherRig(this, c, r, p));
+        break;
+      case 'z':
+        buildSonar(this, p);
         break;
       case 'L':
         this.buildLamp(p);
-        break;
-      case 'C':
-      case 'R':
-      case 'Q':
-        this.buildConsole(p, ch);
         break;
       case 'T':
         this.buildHoloTable(p);
@@ -1041,9 +1222,11 @@ export class Level {
    * readout), a gauge cluster and an aux scope. The screen spills light.
    */
   private buildConsole(p: THREE.Vector3, ch: string): void {
+    const style = this.def.consoles?.[ch] ?? DEFAULT_STYLE[ch];
     const g = new THREE.Group();
     g.position.copy(p);
-    const shell = toon({ map: Pix.plain(ch === 'Q' ? 0x4a2e1c : 0x2e2823, 0.5) });
+    const shellCol: Partial<Record<ConsoleStyle, number>> = { core: 0x4a2e1c, bio: 0x2a3a30, med: 0x4a5258, cctv: 0x2a3040, sonar: 0x2a3040, pump: 0x3a3428 };
+    const shell = toon({ map: Pix.plain(shellCol[style] ?? 0x2e2823, 0.5) });
     const dark = toon({ map: Pix.plain(0x1e1a17, 0.6) });
     const desk = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.8, 0.9), shell);
     desk.position.set(0, 0.4, 0.05);
@@ -1075,14 +1258,14 @@ export class Level {
     this.group.add(g);
     this.collision.addBox(p.x, p.z - 0.1, 2.1, 1.2);
     const light = this.addLight(new THREE.Vector3(p.x, 1.5, p.z + 1.7), 0x5dffa8, 4, 6, { decay: 1.5, priority: 1 });
-    const ref: ConsoleRef = { ch, pos: p.clone(), mode: ch === 'C' ? 'idle' : 'alert', p: pc, tex, next: 0, light };
+    const ref: ConsoleRef = { ch, style, pos: p.clone(), mode: style === 'status' || style === 'bio' || style === 'med' || style === 'log' || style === 'sonar' ? 'idle' : 'alert', p: pc, tex, next: 0, light };
     this.consoles.set(ch, ref);
     this.updaters.push((t) => this.drawConsole(ref, t));
   }
 
 
   /** Direction from this cell toward the nearest adjacent wall (for wall-mounted props). */
-  private wallSide(c: number, r: number): THREE.Vector3 {
+  wallSide(c: number, r: number): THREE.Vector3 {
     if (SOLID.has(this.cell(c - 1, r))) return new THREE.Vector3(-1, 0, 0);
     if (SOLID.has(this.cell(c + 1, r))) return new THREE.Vector3(1, 0, 0);
     if (SOLID.has(this.cell(c, r - 1))) return new THREE.Vector3(0, 0, -1);
@@ -1210,29 +1393,78 @@ export class Level {
     if (t < s.next) return;
     s.next = t + 0.125;
     const p = s.p;
+    // Unpowered wing: a dead screen with a single blinking cursor.
+    if (!this.powered) {
+      p.fill(PAL.crt0);
+      if (Math.floor(t * 1.5) % 2 === 0) p.rect(3, 26, 3, 2, PAL.crt1);
+      s.light.intensity = 0.4;
+      s.tex.needsUpdate = true;
+      return;
+    }
+    s.light.intensity = 4;
     const fg = s.mode === 'alert' ? PAL.red : s.mode === 'ok' ? PAL.green : PAL.crt3;
     const head = s.mode === 'alert' ? PAL.red0 : s.mode === 'ok' ? PAL.green0 : PAL.crt1;
     s.light.color.set(s.mode === 'alert' ? 0xff5a48 : s.mode === 'ok' ? 0x5dff8a : 0x5dffa8);
     const blinkOn = Math.floor(t * 2) % 2 === 0;
+    const step = Math.floor(t * 8);
     p.fill(PAL.crt0).rect(0, 0, 64, 6, head).rect(2, 2, 26, 2, fg);
-    if (s.ch === 'R') {
-      // relay grid
-      for (let y = 0; y < 3; y++)
-        for (let x = 0; x < 5; x++) {
-          const lit = s.mode === 'ok' || (x + y + Math.floor(t * 4)) % 5 === 0;
-          p.rect(4 + x * 12, 9 + y * 7, 8, 5, lit ? fg : PAL.crt1);
+    switch (s.style) {
+      case 'relay':
+        for (let y = 0; y < 3; y++)
+          for (let x = 0; x < 5; x++) {
+            const lit = s.mode === 'ok' || (x + y + Math.floor(t * 4)) % 5 === 0;
+            p.rect(4 + x * 12, 9 + y * 7, 8, 5, lit ? fg : PAL.crt1);
+          }
+        break;
+      case 'core': {
+        const level = s.mode === 'ok' ? 26 : 4 + (blinkOn ? 2 : 0);
+        p.box(4, 9, 12, 20, PAL.steel2).rect(5, 28 - level * 0.7, 10, level * 0.7, fg);
+        for (let i = 0; i < 4; i++) p.rect(22, 10 + i * 5, 36 - i * 6, 2, i === 0 && !blinkOn ? PAL.ink : fg);
+        break;
+      }
+      case 'bio':
+        // rotating double helix + specimen silhouette
+        for (let y = 8; y < 30; y++) {
+          const a = y * 0.5 + step * 0.4;
+          p.px(14 + Math.round(Math.sin(a) * 7), y, fg).px(14 + Math.round(Math.sin(a + Math.PI) * 7), y, PAL.crt2);
+          if (y % 3 === 0) p.rect(14 + Math.round(Math.min(Math.sin(a), Math.sin(a + Math.PI)) * 7), y, Math.abs(Math.round(Math.sin(a) * 14)), 1, PAL.crt1);
         }
-    } else if (s.ch === 'Q') {
-      // core temperature gauge
-      const level = s.mode === 'ok' ? 26 : 4 + (blinkOn ? 2 : 0);
-      p.box(4, 9, 12, 20, PAL.steel2).rect(5, 28 - level * 0.7, 10, level * 0.7, fg);
-      for (let i = 0; i < 4; i++) p.rect(22, 10 + i * 5, 36 - i * 6, 2, i === 0 && !blinkOn ? PAL.ink : fg);
-    } else {
-      [20, 26, 22, 18, 24].forEach((w, i) => {
-        const blink = i === 1 && blinkOn && s.mode === 'alert';
-        p.rect(2, 9 + i * 4, 8, 2, PAL.crt2).rect(12, 9 + i * 4, w - 10, 2, blink ? PAL.ink : i === 1 && s.mode !== 'ok' ? PAL.red : fg);
-      });
-      for (let x = 0; x < 22; x++) p.px(40 + x, 18 + Math.round(Math.sin(x * 0.6 + Math.floor(t * 8)) * 5), fg);
+        p.rect(34, 12, 22, 12, PAL.crt1).rect(38, 15, 12, 5, PAL.ink).rect(48, 14, 4, 2, blinkOn ? PAL.violet : PAL.ink);
+        break;
+      case 'med':
+        for (let x = 0; x < 60; x++) {
+          const k = (x + step * 2) % 30;
+          const y = k === 10 ? 10 : k === 11 ? 26 : k === 12 ? 14 : 19;
+          p.px(2 + x, y, fg);
+        }
+        p.rect(44, 8, 18, 6, PAL.crt1).rect(46, 10, blinkOn ? 12 : 9, 2, fg);
+        break;
+      case 'pump':
+        for (let i = 0; i < 5; i++) {
+          const h = this.flood >= 2 ? 2 : this.flood === 1 ? 8 + ((i * 3) % 4) : 16 + ((i * 5) % 5);
+          p.box(4 + i * 12, 9, 9, 20, PAL.crt1).rect(5 + i * 12, 28 - h, 7, h, this.flood >= 2 ? PAL.green : fg);
+        }
+        break;
+      case 'cctv':
+        for (let i = 0; i < 4; i++) {
+          const x = 2 + (i % 2) * 31;
+          const y = 8 + Math.floor(i / 2) * 12;
+          p.box(x, y, 29, 11, PAL.crt1);
+          for (let k = 0; k < 6; k++) p.px(x + 2 + ((k * 7 + step * (i + 1)) % 25), y + 2 + ((k * 5 + step) % 7), PAL.crt2);
+          if (i === (step >> 3) % 4) p.rect(x + 1, y + 1, 4, 2, PAL.red);
+        }
+        break;
+      case 'sonar':
+        for (let i = 0; i < 40; i++) p.px(32 + Math.cos(i * 0.157) * 12, 18 + Math.sin(i * 0.157) * 9, PAL.crt1);
+        for (let k = 0; k < 12; k++) p.px(32 + Math.cos(step * 0.3) * k, 18 + Math.sin(step * 0.3) * k * 0.75, fg);
+        break;
+      default:
+        [20, 26, 22, 18, 24].forEach((w, i) => {
+          const blink = i === 1 && blinkOn && s.mode === 'alert';
+          p.rect(2, 9 + i * 4, 8, 2, PAL.crt2).rect(12, 9 + i * 4, w - 10, 2, blink ? PAL.ink : i === 1 && s.mode !== 'ok' ? PAL.red : fg);
+        });
+        if (s.style === 'log') for (let i = 0; i < 5; i++) p.rect(40, 9 + i * 4, 6 + ((i * 7 + (step >> 2)) % 16), 2, PAL.crt2);
+        else for (let x = 0; x < 22; x++) p.px(40 + x, 18 + Math.round(Math.sin(x * 0.6 + step) * 5), fg);
     }
     if (blinkOn) p.rect(2, 28, 3, 2, fg);
     s.tex.needsUpdate = true;

@@ -25,6 +25,8 @@ export class Player {
   private stepTimer = 0;
   integrity = 100;
   oxygen = 100;
+  /** Movement multiplier (wading through flood water). */
+  speedScale = 1;
   hurtFlash = 0;
   /** Screen-right / screen-down on the ground plane, so WASD follows the camera's view. */
   viewRight = new THREE.Vector2(1, 0);
@@ -70,8 +72,8 @@ export class Player {
       this.dashTimer -= dt;
       this.velocity.copy(this.dashDir).multiplyScalar(DASH_SPEED);
     } else {
-      const tx = axis.x * SPEED;
-      const tz = axis.y * SPEED;
+      const tx = axis.x * SPEED * this.speedScale;
+      const tz = axis.y * SPEED * this.speedScale;
       const k = 1 - Math.exp(-ACCEL * dt * 0.25);
       this.velocity.x += (tx - this.velocity.x) * k;
       this.velocity.z += (tz - this.velocity.z) * k;

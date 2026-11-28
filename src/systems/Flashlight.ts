@@ -105,6 +105,19 @@ export class Flashlight {
     u.uScan.value = this.scanBlend;
   }
 
+  /** Is a ground-plane point lit by the lamp right now (current beam angle, lamp or scanner on)? */
+  inBeam(p: THREE.Vector3, playerPos: THREE.Vector3, range: number): boolean {
+    if (this.power < 0.5) return false;
+    const dx = p.x - playerPos.x;
+    const dz = p.z - playerPos.z;
+    const d = Math.hypot(dx, dz);
+    if (d > range) return false;
+    if (d < 1.0) return true;
+    const cos = (dx * this.dir.x + dz * this.dir.z) / d;
+    // A cell-sized target counts as lit if any of it is in the cone.
+    return cos > Math.cos(this.spot.angle + Math.atan2(0.9, d));
+  }
+
   /** Is a ground-plane point inside the scanner cone? */
   inScanCone(p: THREE.Vector3, playerPos: THREE.Vector3, range = SCAN_RANGE): boolean {
     const dx = p.x - playerPos.x;

@@ -29,7 +29,7 @@ interface Arc {
   wasOn: boolean;
 }
 
-export type HazardKind = 'steam' | 'arc' | 'suffocation';
+export type HazardKind = 'steam' | 'arc' | 'suffocation' | 'smoker';
 
 /**
  * Environmental hazards. All run on fixed, readable rhythms with a visible
@@ -38,7 +38,9 @@ export type HazardKind = 'steam' | 'arc' | 'suffocation';
 export class Hazards {
   readonly steam: BurstParticles;
   readonly spray: BurstParticles;
-  private vents: { pos: THREE.Vector3; phase: 0 | 1; wasBursting: boolean; wasWarning: boolean }[];
+  /** Black-smoker plumes outside the hull (dark, heavy particles). */
+  readonly plume: BurstParticles;
+  private vents: { pos: THREE.Vector3; phase: 0 | 1; kind?: 'steam' | 'smoker'; wasBursting: boolean; wasWarning: boolean }[];
   private arcs: Arc[] = [];
   private leaks: Leak[];
   private o2Stations: THREE.Vector3[];
@@ -46,6 +48,10 @@ export class Hazards {
   /** True while the player is in a breach spray this frame. */
   inLeak = false;
   atStation = false;
+  /** Extra O₂ drain this frame from other sources (spore clouds, open water outside). */
+  externalDrain = 0;
+  /** True while anything is draining your air. */
+  draining = false;
   onBurst?: (pos: THREE.Vector3) => void;
   onArc?: (pos: THREE.Vector3) => void;
   onHit?: (kind: HazardKind) => void;
@@ -56,7 +62,8 @@ export class Hazards {
     this.o2Stations = station.levels.flatMap((l) => l.o2Stations);
     this.steam = new BurstParticles(600, new THREE.Color(0xa9bcc4), 0.55, 1.2, 0.6, false);
     this.spray = new BurstParticles(360, new THREE.Color(0x7ecbe6), 0.32, 0.4, -7);
-    scene.add(this.steam.points, this.spray.points);
+    this.plume = new BurstParticles(500, new THREE.Color(0x2a2624), 0.7, 1.6, 0.9, false);
+    scene.add(this.steam.points, this.spray.points, this.plume.points);
 
     // Pylons pair up in build order (top then bottom of each gate).
     for (const level of station.levels) {
@@ -92,6 +99,7 @@ export class Hazards {
     this.updateOxygen(dt, t, player);
     this.steam.update(dt);
     this.spray.update(dt);
+    this.plume.update(dt);
   }
 
   private hurt(player: Player, from: THREE.Vector3, force: number, dmg: number, kind: HazardKind): void {
@@ -106,21 +114,25 @@ export class Hazards {
       const phase = (t + v.phase * (VENT_CYCLE / 2)) % VENT_CYCLE;
       const bursting = phase < VENT_BURST;
       const warning = !bursting && phase > VENT_CYCLE - VENT_WARN;
+      const smoker = v.kind === 'smoker';
+      const sys = smoker ? this.plume : this.steam;
+      const top = smoker ? 2.2 : 0.15;
       if (bursting) {
         for (let i = 0; i < 3; i++)
-          this.steam.emit(
+          sys.emit(
             v.pos.x + (Math.random() - 0.5) * 0.8,
-            0.15,
+            top,
             v.pos.z + (Math.random() - 0.5) * 0.8,
-            (Math.random() - 0.5) * 1.2,
-            5 + Math.random() * 3,
+            (Math.random() - 0.5) * (smoker ? 3.2 : 1.2),
+            (smoker ? 3 : 5) + Math.random() * 3,
             (Math.random() - 0.5) * 1.2,
             0.9 + Math.random() * 0.5,
           );
         const d = Math.hypot(player.position.x - v.pos.x, player.position.z - v.pos.z);
-        if (d < VENT_RADIUS + player.radius * 0.5) this.hurt(player, v.pos, 9, 8, 'steam');
+        // Smokers scald a wider ring around the chimney.
+        if (d < (smoker ? 2.1 : VENT_RADIUS) + player.radius * 0.5) this.hurt(player, v.pos, 9, smoker ? 10 : 8, smoker ? 'smoker' : 'steam');
       } else if (warning && Math.random() < 0.3) {
-        this.steam.emit(v.pos.x + (Math.random() - 0.5) * 0.5, 0.15, v.pos.z + (Math.random() - 0.5) * 0.5, 0, 1.2, 0, 0.6);
+        sys.emit(v.pos.x + (Math.random() - 0.5) * 0.5, top, v.pos.z + (Math.random() - 0.5) * 0.5, 0, 1.2, 0, 0.6);
       }
       if (bursting && !v.wasBursting) this.onBurst?.(v.pos);
       v.wasBursting = bursting;
@@ -192,8 +204,11 @@ export class Hazards {
       if (Math.hypot(player.position.x - zx, player.position.z - zz) < LEAK_RADIUS) this.inLeak = true;
     }
     this.atStation = this.o2Stations.some((s) => Math.hypot(player.position.x - s.x, player.position.z - s.z) < 2.2);
-    if (this.inLeak) player.oxygen = Math.max(0, player.oxygen - O2_DRAIN * dt);
-    else player.oxygen = Math.min(100, player.oxygen + (this.atStation ? O2_STATION : O2_REGEN) * dt);
+    const drain = (this.inLeak ? O2_DRAIN : 0) + this.externalDrain;
+    this.draining = drain > 0 && !this.atStation;
+    if (this.atStation) player.oxygen = Math.min(100, player.oxygen + O2_STATION * dt);
+    else if (drain > 0) player.oxygen = Math.max(0, player.oxygen - drain * dt);
+    else player.oxygen = Math.min(100, player.oxygen + O2_REGEN * dt);
     if (player.oxygen <= 0) {
       player.integrity = Math.max(0, player.integrity - SUFFOCATE * dt);
       player.hurtFlash = Math.max(player.hurtFlash, 0.4);
@@ -213,5 +228,6 @@ export class Hazards {
   resize(h: number): void {
     this.steam.resize(h);
     this.spray.resize(h);
+    this.plume.resize(h);
   }
 }

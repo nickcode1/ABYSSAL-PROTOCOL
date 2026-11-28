@@ -11,6 +11,7 @@ export function portrait(id: CrewId | 'vance'): string {
   else {
     const c = CREW[id];
     url = Pix.portrait(c, {
+      bot: id === 'bram',
       hat: c.kit.includes('cap') ? 'cap' : c.kit.includes('bun') ? 'bun' : 'none',
       glasses: c.kit.includes('glasses'),
     });

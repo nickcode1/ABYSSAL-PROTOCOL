@@ -661,6 +661,99 @@ export const PixelTextureGenerator = {
       return p.texture();
     });
   },
+  /** 32×32 vine bark: knotted dark green with violet veins. */
+  vine(): THREE.CanvasTexture {
+    return cached('vine', () => {
+      const p = new PixelCanvas(32);
+      const n = valueNoise(61);
+      p.paint((x, y) => {
+        const v = fbm(n, x / 4, y / 7);
+        if (Math.abs(Math.sin(y * 0.55 + x * 0.2) + (v - 0.5) * 2) < 0.12) return '#7b3fa8';
+        return ramp(['#10201a', '#1c3a2a', '#2c5a3a', '#3f7a4a'], v, x, y);
+      });
+      return p.texture();
+    });
+  },
+
+  /** 32×32 bioluminescent moss blot with a transparent edge (floor decal). */
+  moss(): THREE.CanvasTexture {
+    return cached('moss', () => {
+      const p = new PixelCanvas(32);
+      const n = valueNoise(83);
+      p.paint((x, y) => {
+        const d = Math.hypot(x - 15.5, y - 15.5) / 16;
+        const v = fbm(n, x / 4, y / 4) - d * 0.9;
+        if (v < 0.05) return null;
+        return v > 0.3 ? (v > 0.4 ? '#c6ffe9' : '#7ef9e6') : v > 0.18 ? '#2ec4b6' : '#137a7f';
+      });
+      return p.texture();
+    });
+  },
+
+  /** 32×32 water surface: dark teal with dithered ripple bands; two frames for a stepped shimmer. */
+  water(frame = 0): THREE.CanvasTexture {
+    return cached(`water-${frame}`, () => {
+      const p = new PixelCanvas(32);
+      const n = tileFbm(41 + frame * 7, 2);
+      p.paint((x, y) => {
+        const v = n((x / 32) * 2, (y / 32) * 2);
+        const band = Math.sin((x + y * 0.6) * 0.45 + v * 5 + frame * 1.7) * (0.6 + v * 0.6);
+        if (band > 0.95) return '#7ef9e6';
+        if (band > 0.86) return '#2a9a94';
+        return ramp(['#04121a', '#082430', '#0d3442', '#13505c'], v, x, y);
+      });
+      return p.texture();
+    });
+  },
+
+  /** 32×32 seabed silt with drifts and pebbles. */
+  seabed(variant = 0): THREE.CanvasTexture {
+    return cached(`seabed-${variant}`, () => {
+      const p = new PixelCanvas(32);
+      const n = valueNoise(17 + variant * 5);
+      const r = seeded(29 + variant);
+      p.paint((x, y) => ramp(['#1c2c2c', '#28403c', '#36544c', '#46685c'], fbm(n, x / 6, y / 6) + Math.sin(x * 0.3 + y * 0.15) * 0.08, x, y));
+      for (let i = 0; i < 5; i++) {
+        const x = Math.floor(r() * 30);
+        const y = Math.floor(r() * 30);
+        p.rect(x, y, 2, 2, '#58786a').px(x, y, '#7a9a88').px(x + 1, y + 1, '#16201f');
+      }
+      p.speckle('#2ec4b6', 2, r);
+      return p.texture();
+    });
+  },
+
+  /** 64×64 riveted sub hull plating: dented yellow-orange with a black hazard band. */
+  subHull(): THREE.CanvasTexture {
+    return cached('subhull', () => {
+      const S = 64;
+      const p = new PixelCanvas(S);
+      const n = valueNoise(123);
+      p.paint((x, y) => {
+        const v = 0.55 + (fbm(n, x / 9, y / 9) - 0.5) * 0.7;
+        if (y > 40 && y < 48) return (Math.floor((x + y) / 4) % 2 ? PAL.black : PAL.amber1);
+        return ramp(['#5e3a12', '#8a5a1e', '#b8792a', '#d99a3a'], v, x, y);
+      });
+      for (let x = 2; x < S; x += 8) {
+        p.rivet(x, 3);
+        p.rivet(x, 36);
+        p.rivet(x, 52);
+      }
+      p.rect(0, 0, S, 1, PAL.metal0).rect(0, 33, S, 1, PAL.metal0);
+      return p.texture();
+    });
+  },
+
+  /** 32×32 yellow/black hazard paint for gantries and drain levers. */
+  hazardPaint(): THREE.CanvasTexture {
+    return cached('hazpaint', () => {
+      const p = new PixelCanvas(32);
+      p.paint((x, y) => (Math.floor((x + y) / 6) % 2 ? PAL.metal1 : PAL.amber1));
+      p.dither(0, 0, 32, 32, PAL.rust0, 0.12);
+      return p.texture();
+    });
+  },
+
   /** Short silt tile for the seabed (repeated). */
   silt(): THREE.CanvasTexture {
     return cached('silt', () => {
@@ -864,7 +957,7 @@ export const PixelTextureGenerator = {
   // ---- UI -------------------------------------------------------------------
 
   /** 32×32 bust portrait drawn from a crew palette, as a data URL for the HUD. */
-  portrait(look: PixelLook, opts: { helmet?: boolean; hat?: 'cap' | 'bun' | 'none'; glasses?: boolean } = {}): string {
+  portrait(look: PixelLook, opts: { helmet?: boolean; bot?: boolean; hat?: 'cap' | 'bun' | 'none'; glasses?: boolean } = {}): string {
     const p = new PixelCanvas(32);
     p.fill(PAL.deep);
     p.dither(0, 0, 32, 32, PAL.navy, 0.5);
@@ -888,6 +981,19 @@ export const PixelTextureGenerator = {
         for (let x = 11; x < 22; x++) if (Math.hypot(x - 16.5, y - 14) < 5.2) p.px(x, y, ramp([PAL.teal0, PAL.teal1, PAL.teal2], 0.25 + (19 - y) * 0.05, x, y));
       p.rect(13, 10, 2, 2, PAL.teal3).px(15, 10, PAL.white).px(13, 12, PAL.teal3);
       p.rivet(7, 9, PAL.brass3, PAL.brass0).rivet(24, 9, PAL.brass3, PAL.brass0).rivet(6, 17, PAL.brass3, PAL.brass0).rivet(25, 17, PAL.brass3, PAL.brass0);
+      p.box(0, 0, 32, 32, PAL.ink);
+      return p.dataURL();
+    }
+    if (opts.bot) {
+      // UNIT-04: grey periscope head, single amber eye, hazard-striped shoulders.
+      p.fill(PAL.steel0).dither(0, 0, 32, 32, PAL.steel1, 0.4);
+      p.rect(3, 24, 26, 8, PAL.steel3);
+      for (let x = 3; x < 29; x++) if (Math.floor(x / 3) % 2) p.rect(x, 24, 1, 3, PAL.amber1);
+      p.rect(14, 18, 4, 6, PAL.metal1);
+      p.rect(7, 6, 18, 13, PAL.steel3).rect(7, 6, 18, 1, PAL.steel5).rect(7, 18, 18, 1, PAL.steel1).rect(24, 6, 1, 13, PAL.steel1);
+      p.disc(16, 12, 4.2, PAL.metal0).disc(16, 12, 3, '#f2994a').disc(16, 12, 1.4, PAL.amber3).px(15, 11, PAL.white);
+      p.rect(9, 3, 1, 4, PAL.metal1).px(9, 2, PAL.red);
+      p.rect(9, 15, 3, 1, PAL.green).rect(20, 15, 3, 1, PAL.steel1);
       p.box(0, 0, 32, 32, PAL.ink);
       return p.dataURL();
     }

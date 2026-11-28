@@ -468,6 +468,96 @@ export class AudioEngine {
     [392, 523, 659, 784, 1046].forEach((f, i) => setTimeout(() => this.beep(f, i === 4 ? 0.4 : 0.12, 0.08, 'square'), i * 110));
   }
 
+  /** Wading footstep: a low slosh instead of a metal ring. */
+  splash(): void {
+    if (!this.ctx) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const src = this.noiseSource();
+    const f = ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.setValueAtTime(1400, t);
+    f.frequency.exponentialRampToValueAtTime(300, t + 0.25);
+    const g = ctx.createGain();
+    this.env(g, t, 0.01, 0.3, 0.25);
+    src.connect(f).connect(g).connect(this.sfx);
+    src.start(t, Math.random() * 1.5);
+    src.stop(t + 0.3);
+  }
+
+  /** Vines recoiling from the lamp: a dry, quick rustle. */
+  rustle(volume: number): void {
+    if (!this.ctx || volume < 0.03) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const src = this.noiseSource();
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.Q.value = 3;
+    f.frequency.setValueAtTime(3200, t);
+    f.frequency.exponentialRampToValueAtTime(900, t + 0.35);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    for (let i = 0; i < 6; i++) {
+      const tt = t + i * 0.05;
+      g.gain.setValueAtTime(0.22 * volume * (1 - i / 7), tt);
+      g.gain.setValueAtTime(0.02 * volume, tt + 0.03);
+    }
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.4);
+    src.connect(f).connect(g).connect(this.sfx);
+    src.start(t, Math.random());
+    src.stop(t + 0.45);
+  }
+
+  /** Spore pod bursting: a wet, muffled pop and a hiss. */
+  puff(volume: number): void {
+    if (!this.ctx || volume < 0.03) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const o = ctx.createOscillator();
+    o.frequency.setValueAtTime(220, t);
+    o.frequency.exponentialRampToValueAtTime(50, t + 0.15);
+    const og = ctx.createGain();
+    this.env(og, t, 0.005, 0.4 * volume, 0.18);
+    o.connect(og).connect(this.sfx);
+    o.start(t);
+    o.stop(t + 0.22);
+    const src = this.noiseSource();
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.value = 1800;
+    const g = ctx.createGain();
+    this.env(g, t + 0.04, 0.05, 0.18 * volume, 1.0);
+    src.connect(f).connect(g).connect(this.sfx);
+    src.start(t, Math.random());
+    src.stop(t + 1.2);
+  }
+
+  /** Mag-Tether launch: a rising magnetic zip. */
+  tetherFire(): void {
+    if (!this.ctx) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const o = ctx.createOscillator();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(180, t);
+    o.frequency.exponentialRampToValueAtTime(1400, t + 0.22);
+    const g = ctx.createGain();
+    this.env(g, t, 0.005, 0.07, 0.25);
+    const lp = ctx.createBiquadFilter();
+    lp.frequency.value = 2600;
+    o.connect(lp).connect(g).connect(this.sfx);
+    o.start(t);
+    o.stop(t + 0.3);
+  }
+
+  /** Mag-Tether latching: heavy clank plus a magnetic buzz. */
+  tetherLatch(): void {
+    this.impact(0.22);
+    this.beep(90, 0.18, 0.08, 'square');
+    setTimeout(() => this.beep(1200, 0.05, 0.05, 'square'), 40);
+  }
+
   scanTick(): void {
     this.beep(1760, 0.03, 0.05, 'sine');
   }

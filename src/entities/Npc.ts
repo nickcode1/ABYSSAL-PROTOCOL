@@ -23,6 +23,8 @@ export class Npc {
   readonly radius = 0.42;
   readonly speed: number;
   talking = false;
+  /** Powered down (Bram before his reboot): no schedule, slumped pose. */
+  inert = false;
   /** Point to look at while talking. */
   lookAt: THREE.Vector3 | null = null;
   /** When set, the NPC pauses its schedule and turns toward this point (player walked up to them). */
@@ -42,7 +44,7 @@ export class Npc {
     opts: { speed?: number; nervous?: boolean } = {},
   ) {
     const def = CREW[id];
-    this.model = new CharacterModel({ suit: def.suit, accent: def.accent, skin: def.skin, hair: def.hair, kit: def.kit, height: def.height });
+    this.model = new CharacterModel({ suit: def.suit, accent: def.accent, skin: def.skin, hair: def.hair, kit: def.kit, height: def.height, bot: id === 'bram' });
     this.position = this.model.root.position;
     this.position.copy(spawn);
     this.speed = opts.speed ?? 2.2;
@@ -68,6 +70,12 @@ export class Npc {
   }
 
   update(dt: number, world: CollisionWorld): void {
+    if (this.inert) {
+      world.resolve(this.position, this.radius);
+      this.model.body.rotation.x = 0.35;
+      this.model.setFacing(this.facing);
+      return;
+    }
     let target: THREE.Vector3 | null = null;
     let faceWhenIdle: number | undefined;
 

@@ -8,6 +8,8 @@ export interface CharacterLook extends PixelLook {
   height?: number;
   /** Heavy diving helmet + tank backpack (the player). */
   diver?: boolean;
+  /** Wheeled maintenance automaton (Bram). */
+  bot?: boolean;
 }
 
 const ANIM_FPS = 10;
@@ -42,6 +44,11 @@ export class CharacterModel {
     this.height = 1.75 * h;
     this.root.add(this.body);
     this.body.scale.setScalar(h);
+    if (look.bot) {
+      this.buildBot(look);
+      this.addBlob(h);
+      return;
+    }
 
     const suitFront = toon({ map: Pix.suitFront(look) });
     const suitPlain = toon({ map: Pix.suitPlain(look) });
@@ -91,12 +98,73 @@ export class CharacterModel {
     else this.buildHead(look, kit, skin);
     this.buildKit(look, kit);
 
-    // Hard-edged pixel blob shadow keeps characters grounded with shadows off.
+    this.addBlob(h);
+  }
+
+  /** Hard-edged pixel blob shadow keeps characters grounded with shadows off. */
+  private addBlob(h: number): void {
     const blob = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.2), new THREE.MeshBasicMaterial({ map: Pix.blob(), transparent: true, depthWrite: false }));
     blob.rotation.x = -Math.PI / 2;
     blob.position.y = 0.015;
     blob.scale.setScalar(h);
     this.root.add(blob);
+  }
+
+  /** Eye material of a bot (so story code can switch it on/off). */
+  botEye: THREE.MeshBasicMaterial | null = null;
+
+  /**
+   * UNIT-04: tread base (two wheel "legs" so the walk cycle wobbles them),
+   * a hazard-striped chassis, two claw arms and a periscope head with one eye.
+   */
+  private buildBot(look: CharacterLook): void {
+    const shell = toon({ map: Pix.plain(look.suit, 0.55) });
+    const trim = toon({ map: Pix.hazardPaint() });
+    const dark = toon({ color: 0x1e1a17 });
+    for (const side of [-1, 1]) {
+      const leg = new THREE.Group();
+      leg.position.set(side * 0.3, 0.2, 0);
+      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.16, 8).rotateZ(Math.PI / 2), dark);
+      const hub = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.1, 0.1), toon({ color: look.accent }));
+      wheel.castShadow = true;
+      leg.add(wheel, hub);
+      this.body.add(leg);
+      this.legs.push(leg);
+    }
+    const tread = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.16, 0.5), dark);
+    tread.position.y = 0.22;
+    const chassis = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.52, 0.56), shell);
+    chassis.position.y = 0.62;
+    chassis.castShadow = true;
+    const band = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.1, 0.58), trim);
+    band.position.y = 0.42;
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.2, 0.04), hdr(0x4ade80, 1.2));
+    panel.position.set(0.12, 0.7, 0.29);
+    this.body.add(tread, chassis, band, panel);
+    for (const side of [-1, 1]) {
+      const arm = new THREE.Group();
+      arm.position.set(side * 0.44, 0.78, 0);
+      const strut = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.36, 0.08), toon({ color: 0x8597ab }));
+      strut.position.y = -0.18;
+      const claw = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.1, 0.16), toon({ color: look.accent }));
+      claw.position.y = -0.38;
+      arm.add(strut, claw);
+      this.body.add(arm);
+      this.arms.push(arm);
+    }
+    this.head.position.y = 0.92;
+    const neck = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.28, 0.08), dark);
+    neck.position.y = 0.12;
+    const scope = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.24, 0.3), shell);
+    scope.position.y = 0.36;
+    scope.castShadow = true;
+    this.botEye = hdr(0xf2994a, 2.2);
+    const eye = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.06, 8).rotateX(Math.PI / 2), this.botEye);
+    eye.position.set(0, 0.36, 0.17);
+    const aerial = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.3, 0.03), dark);
+    aerial.position.set(-0.14, 0.62, -0.06);
+    this.head.add(neck, scope, eye, aerial);
+    this.body.add(this.head);
   }
 
   private buildHead(look: CharacterLook, kit: Set<Kit>, skin: THREE.Material): void {

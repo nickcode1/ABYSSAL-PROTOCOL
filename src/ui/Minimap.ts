@@ -1,5 +1,5 @@
 import type * as THREE from 'three';
-import { CELL, type ChunkId } from '../data/maps';
+import { CELL, DOOR_CHARS, type ChunkId } from '../data/maps';
 import type { Station } from '../world/Station';
 import { $ } from './dom';
 
@@ -20,6 +20,14 @@ const COL = {
   player: '#ffb347',
   playerCore: '#ffffff',
   crew: '#7ef9e6',
+  water: '#1d5a78',
+  pool: '#0c2c44',
+  vine: '#7b3fa8',
+  seabed: '#24403c',
+  seabedHi: '#2c4a44',
+  rock: '#13201f',
+  coral: '#3ef0ff',
+  camera: '#ff3b2a',
 };
 
 /**
@@ -81,10 +89,16 @@ export class Minimap {
           const x = (c + l.offC - this.minC) * PX;
           const y = (r + l.offR - this.minR) * PX;
           let col: string | null = null;
-          if (!l.isSolid(c, r)) col = (c + r) % 2 ? COL.floor : COL.floorHi;
+          const outside = l.theme === 'exterior';
+          if (outside) col = ch === 'r' ? COL.rock : ch === 'y' ? COL.coral : ch === '+' ? COL.wall : (c + r) % 2 ? COL.seabed : COL.seabedHi;
+          else if (ch === '%' || ch === 's' || ch === 'h') col = COL.pool;
+          else if (ch === '/') col = l.isSolid(c, r) ? COL.vine : COL.floor;
+          else if ((ch === ':' || ch === '&') && l.flood < 2) col = ch === '&' && l.flood < 1 ? COL.pool : COL.water;
+          else if (ch === '@') col = COL.camera;
+          else if (!l.isSolid(c, r)) col = (c + r) % 2 ? COL.floor : COL.floorHi;
           else if (ch === '~' || ch === '_') col = COL.pit;
-          else if (ch === 'W') col = COL.window;
-          else if ('NSYDK'.includes(ch)) col = COL.lockedDoor;
+          else if (ch === 'W' || ch === '"') col = COL.window;
+          else if (DOOR_CHARS.has(ch)) col = COL.lockedDoor;
           else if (ch === 'G') col = COL.wall;
           else {
             // only draw walls that border something walkable (clean outlines)

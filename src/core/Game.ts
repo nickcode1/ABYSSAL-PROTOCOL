@@ -11,6 +11,9 @@ import { clearSave, readSave, writeSave } from '../state/Save';
 import { loadSettings, saveSettings, type Resolution } from '../state/Settings';
 import { Story } from '../story/Story';
 import { Flashlight } from '../systems/Flashlight';
+import { Flora } from '../systems/Flora';
+import { Security } from '../systems/Security';
+import { Tether } from '../systems/Tether';
 import { Hazards } from '../systems/Hazards';
 import { InteractionSystem } from '../systems/Interaction';
 import { SWEET_MAX, SWEET_MIN, Welder } from '../systems/Welder';
@@ -36,9 +39,29 @@ export type Mode = 'title' | 'intro' | 'play' | 'dialogue' | 'terminal' | 'dossi
 
 export const TOOL_SCANNER = 0;
 export const TOOL_WELDER = 1;
+export const TOOL_TETHER = 2;
+/** Passive: shown in the slot row, never equipped. */
+export const TOOL_SUIT = 3;
+
+/** O₂ per second while you're out in the open trench. */
+const EXTERIOR_DRAIN = 2.6;
+
+/** Ambient sky/ground per wing theme (hemisphere colours and intensity). */
+const AMBIENT: Record<string, { sky: number; ground: number; i: number }> = {
+  station: { sky: 0x6c7a92, ground: 0x2a2622, i: 1.3 },
+  bio: { sky: 0x6c8a7a, ground: 0x24281e, i: 1.25 },
+  dock: { sky: 0x5c7a96, ground: 0x1e2630, i: 1.2 },
+  security: { sky: 0x56648a, ground: 0x221a20, i: 0.9 },
+  securityLit: { sky: 0x7a88a8, ground: 0x2a2a30, i: 1.3 },
+  exterior: { sky: 0x2e6a82, ground: 0x0e1a1c, i: 2.0 },
+};
 
 const IDLE_BARKS: Partial<Record<CrewId, string[]>> = {
   thorne: ['Hold together. Just… hold together.', 'Six thousand metres. Six thousand.', 'The bridge logs can wait. They can wait.', 'Where are you, Mira…'],
+  rostova: ['Pulse steady. Mine, at least.', 'Lavender and fungus. Lovely.', 'Julian, eat something. Please.'],
+  mercer: ['Don\'t touch the tanks. Don\'t touch the tanks.', 'It\'s learning. I swear it\'s learning.', 'Light. Always the light with them.'],
+  sparks: ['Camera four is lying to me. I can feel it.', 'Where did I put the twenty-amp fuses…', 'Nobody touches my array. Nobody.'],
+  bram: ['SWEEPING.', 'MOISTURE DETECTED. MOISTURE DETECTED.', 'CORRIDOR LOG: PARTIAL.'],
   toby: ['Is it getting colder? It feels colder.', 'I counted the rivets. Twice.', "Did you hear that? The hull's talking again.", 'Director, should I— no. Okay.'],
   sato: ['Temps holding. Barely.', 'Come on, old girl…', "Whoever did this knew exactly which relay to hit."],
 };
@@ -47,6 +70,10 @@ const SCAN_REACT: Partial<Record<CrewId, string>> = {
   thorne: 'Point that scanner somewhere else, contractor.',
   toby: 'H-hey! Is that thing pointed at me?!',
   sato: 'Scanning me? Seriously? I just spent an hour in a cage.',
+  rostova: 'Seventy-two, steady. You could have just asked, you know.',
+  mercer: 'Get that thing OFF me. I am not a specimen!',
+  sparks: 'Scan me again and I scan you back. With a baton.',
+  bram: 'SCAN DETECTED. RECIPROCATING. ...YOU ARE ALSO NERVOUS.',
 };
 
 export interface Scannable {
@@ -78,6 +105,10 @@ export class Game {
   readonly flashlight: Flashlight;
   readonly hazards: Hazards;
   readonly welder: Welder;
+  readonly flora: Flora;
+  readonly tether: Tether;
+  readonly security: Security;
+  private hemi = new THREE.HemisphereLight(0x6c7a92, 0x2a2622, 1.3);
   readonly interactions = new InteractionSystem();
   readonly scannables: Scannable[] = [];
   readonly keyLight: THREE.DirectionalLight;
@@ -88,7 +119,7 @@ export class Game {
     { name: 'SCANNER', icon: 'scanner', owned: true },
     { name: 'ARC WELDER', icon: 'welder', owned: false },
     { name: 'MAG-TETHER', icon: 'tether', owned: false },
-    { name: 'HYDRO-SUIT', icon: 'suit', owned: false },
+    { name: 'HYDRO-SUIT', icon: 'suit', owned: false, passive: true },
   ];
 
   readonly hud = new Hud();
@@ -137,7 +168,7 @@ export class Game {
     const water = new THREE.Color(0x030509);
     this.scene.background = water;
     this.scene.fog = new THREE.FogExp2(water, 0.018);
-    this.scene.add(new THREE.HemisphereLight(0x6c7a92, 0x2a2622, 1.3));
+    this.scene.add(this.hemi);
     // Cold, dim "moonlight" key so silhouettes and wall shadows still read between lamps.
     this.keyLight = new THREE.DirectionalLight(0x8fa8c8, 0.6);
     const sc = this.keyLight.shadow.camera;
@@ -172,7 +203,7 @@ export class Game {
     this.player.viewRight.copy(this.rig.right);
     this.player.viewDown.copy(this.rig.down);
     this.scene.add(this.player.model.root);
-    this.player.onFootstep = () => this.audio.footstep();
+    this.player.onFootstep = () => (this.player.speedScale < 1 ? this.audio.splash() : this.audio.footstep());
     this.player.onDash = (p, dir) => {
       this.audio.dash();
       for (let i = 0; i < 12; i++)
@@ -207,7 +238,57 @@ export class Game {
       },
       { speed: 2.0 },
     );
-    this.npcs.push(thorne, toby, sato);
+    const west = this.station.level('west');
+    const r4 = west.spawns['4'];
+    const rostova = new Npc(
+      'rostova',
+      r4,
+      {
+        kind: 'schedule',
+        points: [
+          { x: r4.x, z: r4.z, wait: 6, face: 0 },
+          { x: west.wx(21), z: west.wz(1), wait: 4, face: -Math.PI / 2 },
+          { x: west.wx(27), z: west.wz(2), wait: 5, face: Math.PI },
+          { x: west.wx(21), z: west.wz(5), wait: 4, face: -Math.PI / 2 },
+        ],
+      },
+      { speed: 1.7 },
+    );
+    const m5 = west.spawns['5'];
+    const mercer = new Npc(
+      'mercer',
+      m5,
+      {
+        kind: 'schedule',
+        // Pacing just behind the glass, with trips back to his terminal.
+        points: [
+          { x: west.wx(13), z: west.wz(3), wait: 5, face: 0 },
+          { x: west.wx(14), z: west.wz(2), wait: 4, face: Math.PI },
+          { x: west.wx(15), z: west.wz(3), wait: 4, face: 0 },
+        ],
+      },
+      { speed: 1.6, nervous: true },
+    );
+    const north = this.station.level('north');
+    const s6 = north.spawns['6'];
+    const sparks = new Npc(
+      'sparks',
+      s6,
+      {
+        kind: 'schedule',
+        points: [
+          { x: s6.x, z: s6.z, wait: 5, face: 0 },
+          { x: north.wx(30), z: north.wz(2), wait: 7, face: Math.PI },
+          { x: north.wx(34), z: north.wz(2), wait: 4, face: Math.PI },
+        ],
+      },
+      { speed: 2.2, nervous: true },
+    );
+    const b7 = this.station.level('south').spawns['7'];
+    const bram = new Npc('bram', b7, { kind: 'schedule', points: [{ x: b7.x, z: b7.z, wait: 99 }] }, { speed: 1.9 });
+    bram.inert = true;
+    if (bram.model.botEye) bram.model.botEye.color.set(0x1a0f08);
+    this.npcs.push(thorne, toby, sato, rostova, mercer, sparks, bram);
     for (const n of this.npcs) {
       this.scene.add(n.model.root);
       this.nextBark.set(n.id, 6 + Math.random() * 8);
@@ -217,12 +298,18 @@ export class Game {
     this.flashlight = new Flashlight(this.scene);
     this.hazards = new Hazards(this.station, this.scene);
     this.welder = new Welder(this.scene);
+    this.flora = new Flora(this.station, this.scene);
+    this.tether = new Tether(this.scene);
+    this.security = new Security(this.station.level('north'), this.scene, this.station.collision);
     this.wireHazards();
 
     this.renderer = new Renderer(container, this.scene, this.rig.camera, this.settings);
     this.renderer.onResize = (iw, ih, scale) => {
       for (const ps of [this.snow, this.dust, this.sparks, this.welder.particles]) ps.resize(ih);
       this.hazards.resize(ih);
+      this.flora.resize(ih);
+      this.tether.resize(ih);
+      this.security.resize(ih);
       this.hud.setViewport(iw * scale, ih * scale);
     };
 
@@ -321,7 +408,14 @@ export class Game {
     this.checkpoint.set(save.checkpoint[0], 0, save.checkpoint[1]);
     this.player.position.copy(this.checkpoint);
     this.story.applyWorld(true);
-    if (this.state.has('east_entered')) this.minimap.reveal('east');
+    const seen: [string, Parameters<Minimap['reveal']>[0]][] = [
+      ['east_entered', 'east'],
+      ['west_entered', 'west'],
+      ['trench_entered', 'trench'],
+      ['dock_entered', 'south'],
+      ['north_entered', 'north'],
+    ];
+    for (const [flag, id] of seen) if (this.state.has(flag)) this.minimap.reveal(id);
     this.hud.setStage(this.state.stage, false);
     this.station.stageIntensity = 1 + this.state.stage * 0.6;
     this.audio.stage = this.state.stage;
@@ -452,6 +546,23 @@ export class Game {
       if (kind === 'arc' && s.setFlag('hint_arc')) s.toast('Live arc! Time it, dash through — or kill the power at the junction box.', 'warn');
       if (kind === 'suffocation' && s.setFlag('hint_o2')) s.toast('O₂ depleted! Get clear of the breach — refill at an O₂ station.', 'alert');
     };
+    this.hazards.onHit = ((orig) => (kind) => {
+      orig?.(kind);
+      if (kind === 'smoker' && this.state.setFlag('hint_smoker')) this.state.toast('Black smoker! Scalding water — time your run between plumes.', 'warn');
+    })(this.hazards.onHit);
+    this.flora.onRecoil = (p) => this.audio.rustle(near(p, 12));
+    this.flora.onBurst = (p, lit) => {
+      this.audio.puff(near(p, 14));
+      if (lit && p.distanceTo(this.player.position) < 9) this.state.chronicle.record('hazard', 'Lit a spore pod', { recklessness: 1 }, { once: 'pod_lit' });
+    };
+    this.flora.onSpored = () => {
+      this.audio.hurt();
+      this.rig.shake(0.15);
+      if (this.state.setFlag('hint_spores')) this.state.toast('Spores! They choke your air. The pods burst when your lamp touches them — set them off from a distance, or keep the beam away.', 'warn');
+    };
+    this.tether.onFire = () => this.audio.tetherFire();
+    this.tether.onLatch = () => this.audio.tetherLatch();
+    this.tether.onMiss = () => this.audio.beep(220, 0.08, 0.05, 'square');
     this.welder.onOverheat = () => {
       this.audio.overheat();
       this.player.integrity = Math.max(0, this.player.integrity - 6);
@@ -501,11 +612,11 @@ export class Game {
       this.interactions.add({
         id: `npc-${npc.id}`,
         position: npc.position,
-        // Sato can be talked to through her grate while trapped.
-        range: npc.id === 'sato' ? 4.6 : 2.8,
+        // Sato (behind her grate) and Mercer (behind the glass) can be talked to from further away.
+        range: npc.id === 'sato' ? 4.6 : npc.id === 'mercer' ? 5.6 : 2.8,
         promptHeight: 2.6,
         label: () => `Talk to ${this.state.metCrew.has(npc.id) ? CREW[npc.id].short : npc.id === 'sato' && !this.state.has('sato_freed') ? 'the voice' : CREW[npc.id].name}`,
-        enabled: () => !!DIALOGUES[npc.id],
+        enabled: () => !!DIALOGUES[npc.id] && this.story.canTalk(npc.id),
         onInteract: () => this.talkTo(npc),
       });
     }
@@ -525,6 +636,16 @@ export class Game {
       npc.talking = false;
       this.closeModal();
     });
+  }
+
+  /** Talk over an intercom: same dialogue tree, no one in the room. */
+  talkRemote(id: CrewId): void {
+    const tree = DIALOGUES[id];
+    if (!tree) return;
+    this.openModal('dialogue');
+    this.state.learnOf(id);
+    this.state.chronicle.record('talk', `Spoke with ${CREW[id].name} over the intercom`, {}, { npc: id, once: `intercom_${id}` });
+    this.dialogue.open(tree, () => this.closeModal());
   }
 
   bark(id: CrewId, text: string, secs = 3.5): void {
@@ -580,6 +701,10 @@ export class Game {
     // ---- actors ----
     const collision = this.station.collision;
     const aim = controlling && this.hasAim ? this.aimPoint : null;
+    const here = this.currentChunk;
+    const [pc, pr] = here ? this.station.localCell(here, this.player.position) : [0, 0];
+    const wading = !!here && here.isWading(pc, pr);
+    this.player.speedScale = wading ? 0.62 : 1;
     this.player.update(dt, controlling ? input : null, aim, collision);
     for (const n of this.npcs) {
       n.attendTo = controlling && n.position.distanceTo(this.player.position) < 2.9 ? this.player.position : null;
@@ -600,14 +725,29 @@ export class Game {
     }
     this.flashlight.update(dt, t, this.player.position, this.player.aimDir, aim, scanning);
     this.updateScan(dt, scanning);
+    const los = (a: THREE.Vector3, b: THREE.Vector3) => this.station.lineOfSight(a, b);
+    const hand = this.player.position.clone().addScaledVector(this.player.aimDir, 0.5).setY(1.1);
+    this.tether.update(dt, controlling && this.toolIndex === TOOL_TETHER && input.mousePressed(0), hand, this.player.aimDir, los);
     const weld = this.welder.update(dt, t, controlling && this.toolIndex === TOOL_WELDER, lmb && this.toolIndex === TOOL_WELDER, this.player.position, this.player.aimDir);
     if (weld.welding || this.wasWelding) this.audio.setWelding(weld.welding, weld.inZone);
     this.wasWelding = weld.welding;
     if (controlling) this.handleToolKeys();
 
     // ---- hazards & world ----
+    this.flora.update(dt, t, this.player, { lit: (p, from, range) => this.flashlight.inBeam(p, from, range) });
+    const outside = here?.theme === 'exterior';
+    this.hazards.externalDrain = this.flora.drain + (outside ? EXTERIOR_DRAIN : 0);
     this.hazards.update(dt, t, this.player);
-    if (this.hazards.inLeak && this.player.oxygen < 35) {
+    this.security.update(
+      dt,
+      t,
+      this.player,
+      this.flashlight.on,
+      (p) => scanning && this.flashlight.inScanCone(p, this.player.position, 9),
+      los,
+      controlling && here?.id === 'north',
+    );
+    if (this.hazards.draining && this.player.oxygen < 35) {
       this.o2AlarmTimer -= dt;
       if (this.o2AlarmTimer <= 0) {
         this.o2AlarmTimer = 1;
@@ -636,6 +776,8 @@ export class Game {
     // ---- camera, light, labels, HUD ----
     this.rig.update(dt, this.player.position, aim);
     // Shadow frustum follows the player so every wing gets crisp shadows.
+    this.updateAmbient(dt);
+    this.cullChunks();
     this.keyLight.position.set(this.player.position.x - 14, 34, this.player.position.z - 10);
     this.keyLight.target.position.set(this.player.position.x, 0, this.player.position.z);
     this.lights.stageIntensity = this.station.levels[0].stageIntensity;
@@ -671,6 +813,23 @@ export class Game {
     }
   }
 
+  /** Each wing has its own ambient: dark North until the breakers go in, a teal gloom outside. */
+  private updateAmbient(dt: number): void {
+    const l = this.currentChunk;
+    const key = !l ? 'station' : l.theme === 'security' ? (l.powered ? 'securityLit' : 'security') : l.theme;
+    const a = AMBIENT[key] ?? AMBIENT.station;
+    const k = 1 - Math.exp(-dt * 2.5);
+    this.hemi.intensity += (a.i - this.hemi.intensity) * k;
+    this.hemi.color.lerp(new THREE.Color(a.sky), k);
+    this.hemi.groundColor.lerp(new THREE.Color(a.ground), k);
+  }
+
+  /** Wings far from the diver aren't drawn at all (the station is far bigger than the screen). */
+  private cullChunks(): void {
+    const p = new THREE.Vector2(this.player.position.x, this.player.position.z);
+    for (const l of this.station.levels) l.group.visible = l.bounds().expandByScalar(10).distanceToPoint(p) < 34;
+  }
+
   private updateCheckpoints(): void {
     if (this.mode !== 'play') return;
     for (const l of this.station.levels)
@@ -687,6 +846,7 @@ export class Game {
     this.mode = 'respawn';
     this.silenceTools();
     this.audio.impact(0.7);
+    this.security.alarm = 0;
     this.hud.fade(true, 'SUIT BREACH — EMERGENCY SEAL ENGAGED');
     this.state.chronicle.record('breach', 'Suit breached; recovered at checkpoint', { recklessness: 2 });
     this.after(1.6, () => {
@@ -726,9 +886,13 @@ export class Game {
     for (let i = 0; i < 4; i++) if (input.wasPressed(`Digit${i + 1}`)) want = i;
     const wheel = input.consumeWheel();
     if (wheel !== 0) {
-      const owned = this.tools.map((tl, i) => (tl.owned ? i : -1)).filter((i) => i >= 0);
+      const owned = this.tools.map((tl, i) => (tl.owned && !tl.passive ? i : -1)).filter((i) => i >= 0);
       const k = owned.indexOf(this.toolIndex);
       want = owned[(k + wheel + owned.length) % owned.length];
+    }
+    if (want >= 0 && this.tools[want].passive) {
+      if (this.tools[want].owned) this.state.toast('The hydro-suit is always on — it lets you survive the trench outside.', 'info');
+      want = -1;
     }
     if (want >= 0 && want !== this.toolIndex) {
       if (this.tools[want].owned) {
@@ -760,7 +924,7 @@ export class Game {
           if (s.setFlag(`scanned_${npc.id}`)) {
             s.chronicle.record('scan_crew', `Scanned ${npc.name} without asking`, { invasive: 2 }, { npc: npc.id, trust: -3 });
             const react = SCAN_REACT[npc.id];
-            if (react && !npc.talking) this.bark(npc.id, react, 3.2);
+            if (react && !npc.talking && !npc.inert) this.bark(npc.id, react, 3.2);
             s.addNote(`scan_${npc.id}`, `Biometrics: ${CREW[npc.id].short}`, `Scanner read ${CREW[npc.id].short}'s heart rate at ${this.heartRate(npc.id)} BPM.`);
           }
         }
@@ -813,14 +977,22 @@ export class Game {
   /** Biometric reading. The saboteur's pulse runs a little hotter — subtle, but real. */
   heartRate(id: CrewId): number {
     const sab = (x: CrewId, a: number, b: number) => (this.state.isSaboteur(x) ? a : b);
-    const base: Partial<Record<CrewId, number>> = { thorne: sab('thorne', 109, 96), toby: 121, sato: sab('sato', 104, 92) };
+    const base: Partial<Record<CrewId, number>> = {
+      thorne: sab('thorne', 109, 96),
+      toby: 121,
+      sato: sab('sato', 104, 92),
+      mercer: sab('mercer', 118, 108),
+      sparks: sab('sparks', 112, 101),
+      rostova: 72,
+      bram: 0,
+    };
     return (base[id] ?? 82) + Math.round(Math.sin(this.t * 1.7 + id.length) * 3);
   }
 
   private updateBarks(dt: number): void {
     if (this.mode !== 'play') return;
     for (const npc of this.npcs) {
-      if (npc.talking) continue;
+      if (npc.talking || npc.inert) continue;
       const left = (this.nextBark.get(npc.id) ?? 10) - dt;
       this.nextBark.set(npc.id, left);
       if (left > 0) continue;
@@ -854,6 +1026,13 @@ export class Game {
         hud.label(`scan-${npc.id}`, v.copy(npc.position).setY(0.2), `<b>${esc(CREW[npc.id].short.toUpperCase())}</b> · HR <span class="hi">${hr}</span> BPM<br/>STRESS ${stress} · O₂ SAT 96%`, 'scan', cam);
       }
     }
+    if (this.toolIndex === TOOL_TETHER && this.mode === 'play' && !this.tether.busy) {
+      const pick = this.tether.pick(this.player.position.clone().setY(1.1), this.player.aimDir, (a, b) => this.station.lineOfSight(a, b));
+      if (pick) hud.label('tether', v.copy(pick.pos()).setY(pick.pos().y + 0.6), `◎ ${esc(pick.label)}`, 'weldmark', cam);
+    }
+    if (this.security.watched > 0.04 && this.mode === 'play')
+      hud.label('watched', v.copy(this.player.position).setY(2.7), `<span class="hi">◉ SEEN</span><div class="prog"><i style="width:${Math.round(this.security.watched * 100)}%"></i></div>`, 'weld', cam);
+    else if (this.security.alarm > 0 && this.mode === 'play') hud.label('watched', v.copy(this.player.position).setY(2.7), '<span class="hi">⚠ ALARM</span>', 'weld', cam);
     const c = this.station.level('atrium').conduit!;
     if (c.reveal > 0.5 && !this.state.has('conduit_welded')) hud.label('conduit', v.copy(c.cutPos).setY(2.2), '⚠ CONDUIT E-2 · <span class="hi">SEVERED</span>', 'scan', cam);
 

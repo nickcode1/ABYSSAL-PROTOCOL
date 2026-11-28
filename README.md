@@ -29,11 +29,12 @@ Saves are a single checkpoint slot in localStorage. **NEW DIVE** on the title sc
 |---|---|
 | WASD / Arrows | Move |
 | Mouse | Aim the suit lamp |
-| Hold Left Click | Use the equipped tool. Scanner: crew biometrics, hidden wiring, keypad residue. Welder: feather the trigger and keep the heat needle in the green |
+| Hold Left Click | Use the equipped tool. Scanner: crew biometrics, hidden wiring, keypad residue, laser tripwires. Welder: feather the trigger and keep the heat needle in the green |
+| Click (Mag-Tether) | Fire the grapple at the ◎ plate you're aiming near: levers out of reach, security drones |
 | E | Interact / talk |
 | Space / Right Click | Dash (brief invulnerability) |
 | F | Lamp on/off |
-| 1–4 / Wheel | Switch multi-tool module (1 Scanner, 2 Arc Welder) |
+| 1–3 / Wheel | Switch multi-tool module (1 Scanner, 2 Arc Welder, 3 Mag-Tether). The Hydro-Suit is passive |
 | Tab / M | Field dossier |
 | Esc | Pause and settings: resolution (Retro 360p / Crisp 540p / Native), dithering, CRT scanlines, shadows, FPS, volume |
 
@@ -44,15 +45,31 @@ src/
   core/       Game loop and orchestration, input, 2D collision, seeded RNG, event bus
   state/      GameState (flags, notes, event-driven station stage), Chronicle (playstyle ledger), Settings
   data/       Crew definitions, dialogue trees, ASCII level maps   ← story content lives here
-  world/      Station (all chunks in one space + shared collision), Level builder (grid → instanced diorama), exterior, particles
-  story/      Story: per-wing interactables, weld points, terminals and scripted beats. World state is derived from flags
+  world/      Station (all chunks in one space + shared collision + line of sight), Level builder (grid → instanced diorama),
+              build/ (per-wing builders: bio, dock, security, exterior trench), LightPool, particles
+  story/      Story (Atrium + East) and one module per wing (WestWing, SouthWing, NorthWing): interactables, weld points,
+              terminals, objectives and scripted beats. World state is always derived from flags
   entities/   Player, NPC, procedural character model
-  systems/    Flashlight/scanner, hazards (steam vents), interaction targeting
+  systems/    Flashlight/scanner, hazards (vents, smokers, O₂), Flora (vines + spore pods), Tether, Security (cameras,
+              tripwires, drone), welder, interaction targeting
   graphics/   PixelTextureGenerator (palette + every pixel-art texture, portrait, icon), toon materials, Bayer dither GLSL
   render/     Low-res pixel renderer (integer upscale, dither/quantise pass), camera rig
   audio/      Web Audio synthesiser (ambience, sonar, SFX)
   ui/         HUD, dialogue, terminal, dossier, menus, CSS
 ```
+
+## Station layout
+
+| Wing | Theme | Gate | Traversal | Crew |
+|---|---|---|---|---|
+| Central Atrium | station | — | hub | Thorne, Toby |
+| East · Geothermal Core | station | weld conduit E-2 | steam vents, arc gates, turbine bridge | Sato (Code Beta) |
+| West · Hydroponics & Bio-Lab | bio | W-1 intercom → decon | light-shy vines (lamp them), spore pods (burst when lit) | Rostova, Mercer (Code Gamma) |
+| Calypso Trench (outside) | exterior | Hydro-Suit + airlock W-X | O₂ drains outside, black smokers, catwalk over the chasm | — |
+| South · Submersible Dock | dock | airlock S-X from the trench | flood water (wading), Mag-Tether the drain lever | Bram |
+| North · Sonar & Comms | security | dock pressure balance → N-1 | dark; sweeping cameras, laser tripwires, patrol drone | Sparks |
+
+Each wing has a `theme` in `maps.ts` that sets its wall/floor tint, lamp spacing, ambient light and special builders.
 
 ## Art direction rules
 
@@ -105,7 +122,13 @@ The style target is the reference image: a dark, rusted deep-sea station in an i
    - Hazards: steam vents, electrical arcs, hull-breach O₂ drain with refill stations
    - Sato and Override Code Beta, then the core restart, which escalates the hub and plays the first sabotage foreshadow
    - Checkpoint saves with Continue. A suit breach sends you back to the last checkpoint
-3. **M3a** — All four wings and their traversal · **M3b** — 8 crew, schedules, truth-model clue generation
+3. ✅ **M3a** — All four wings and their traversal:
+   - West Wing: Rostova's intercom and decon, light-shy vines and spore pods, Mercer behind the glass (Code Gamma), three ways into the dive locker (trust, Rostova's override, weld bypass), the Hydro-Suit
+   - The trench outside: O₂ drain, black smokers, catwalk, an optional sample for Mercer
+   - Submersible Dock: flood water, the Mag-Tether, the drain lever, Bram's reboot, the S-1 shortcut, the escape sub
+   - North Wing: dark security gauntlet (cameras, tripwires, drone), black box, Sparks, power restored
+   - First truth-dependent clues: the injury log (with a seeded red herring), door B-2, black box, CCTV gaps, Bram's buffer
+   - **M3b** — 8 crew on station-wide schedules, deeper dialogue, truth-model clue generation
 4. **M4** — Live sabotage events, full dossier and accusation, playstyle-driven endings
 
 ## Desktop build (later)

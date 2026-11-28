@@ -6,6 +6,9 @@ import { conduitTrace, grateSealClue } from '../data/truth';
 import { STAGES } from '../state/GameState';
 import type { TermLine, TermMenu } from '../ui/Terminal';
 import type { Level } from '../world/Level';
+import { NorthWing } from './NorthWing';
+import { SouthWing } from './SouthWing';
+import { WestWing } from './WestWing';
 
 /**
  * Wing-by-wing story logic: interactables, weld points, scannables, terminals
@@ -16,6 +19,9 @@ export class Story {
   private atrium: Level;
   private east: Level;
   private grateKey: string;
+  readonly west: WestWing;
+  readonly south: SouthWing;
+  readonly north: NorthWing;
 
   constructor(private g: Game) {
     this.atrium = g.station.level('atrium');
@@ -23,6 +29,9 @@ export class Story {
     this.grateKey = [...this.east.grates.keys()][0];
     this.registerAtrium();
     this.registerEast();
+    this.west = new WestWing(g);
+    this.south = new SouthWing(g);
+    this.north = new NorthWing(g);
     g.state.bus.on('flag', (f) => {
       if (f === 'code_beta') {
         g.audio.itemGet();
@@ -31,7 +40,12 @@ export class Story {
       }
       if (f === 'm2_reported') {
         g.save();
-        g.after(2, () => g.state.toast('[Prototype] End of Milestone 2 content. Thanks for diving.', 'success'));
+        g.after(2, () => g.state.toast('The West Wing intercom light is blinking. Someone in there is alive.', 'info'));
+      }
+      if (f === 'code_gamma') {
+        g.audio.itemGet();
+        g.state.toast('OVERRIDE CODE GAMMA acquired — 2 of 3.', 'success');
+        g.save();
       }
     });
   }
@@ -47,7 +61,8 @@ export class Story {
   refreshObjective(): void {
     const s = this.s;
     let o: string;
-    if (s.has('m2_reported')) o = 'Milestone 2 complete — the rest of Erebus-9 opens in Milestone 3';
+    const wing = this.north.objective() ?? this.south.objective() ?? this.west.objective();
+    if (wing) o = wing;
     else if (s.has('core_online')) {
       if (!s.has('sato_freed')) o = 'Free whoever is trapped behind the grate in the Core chamber';
       else if (!s.has('code_beta') && !s.has('sato_withheld')) o = 'Ask Sato for Override Code Beta';
@@ -109,6 +124,14 @@ export class Story {
       this.east.consoles.get('Q')!.mode = 'ok';
       this.atrium.consoles.get('C')!.mode = 'ok';
     }
+    this.west.applyWorld(instant);
+    this.south.applyWorld(instant);
+    this.north.applyWorld(instant);
+  }
+
+  /** Whether a crew member can be spoken to face-to-face right now (others answer intercoms). */
+  canTalk(id: CrewId): boolean {
+    return this.west.canTalk(id) && this.south.canTalk(id) && this.north.canTalk(id);
   }
 
   private markWeld(id: string): void {
@@ -123,7 +146,10 @@ export class Story {
   // Per-frame bits & ambient lines
   // =========================================================================
 
-  update(_dt: number): void {
+  update(dt: number): void {
+    this.west.update(dt);
+    this.south.update(dt);
+    this.north.update(dt);
     const g = this.g;
     const sato = g.npc('sato');
     if (!this.s.has('sato_freed') && !this.s.has('sato_called') && sato.position.distanceTo(g.player.position) < 12) {
@@ -134,8 +160,12 @@ export class Story {
 
   /** Context-specific idle bark override (null = use the NPC's default lines). */
   barkFor(id: CrewId): string | null {
-    if (id === 'sato' && !this.s.has('sato_freed')) return 'The grate! You need a welder for the grate!';
-    if (id === 'toby' && this.s.has('toby_coerced')) return '...';
+    const s = this.s;
+    if (id === 'sato' && !s.has('sato_freed')) return 'The grate! You need a welder for the grate!';
+    if (id === 'toby' && s.has('toby_coerced')) return '...';
+    if (id === 'mercer' && s.has('dive_via_bypass')) return 'You broke my lock. You broke my LOCK.';
+    if (id === 'sparks' && !s.has('n3_released')) return 'Hello? Is someone out there?';
+    if (id === 'bram' && !s.has('bram_online')) return '';
     return null;
   }
 
@@ -145,6 +175,9 @@ export class Story {
       this.g.audio.impact(0.3);
       this.s.chronicle.record('explore', 'Entered the East Wing', { curiosity: 1 });
     }
+    this.west.enterChunk(level);
+    this.south.enterChunk(level);
+    this.north.enterChunk(level);
   }
 
   // =========================================================================
@@ -166,6 +199,8 @@ export class Story {
 
     for (const door of a.doors) {
       const pos = door.pos.clone().addScaledVector(door.facing, CELL * 0.9);
+      // N, S and Y belong to their wings' story modules.
+      if (door.ch === 'N' || door.ch === 'S' || door.ch === 'Y') continue;
       if (door.ch === 'K') {
         g.interactions.add({
           id: 'keypad',
@@ -329,7 +364,7 @@ export class Story {
           run: (): TermLine[] => {
             s.setFlag('console_checked');
             s.chronicle.record('read', 'Read station status', { curiosity: 1, diligence: 1 }, { once: 'term_status' });
-            const codes = s.has('code_beta') ? 1 : 0;
+            const codes = ['code_alpha', 'code_beta', 'code_gamma'].filter((f) => s.has(f)).length;
             return [
               { text: row('WING', 'POWER', 'PRESSURE', 'ACCESS') },
               { text: '─'.repeat(64), cls: 'dimln' },
@@ -337,9 +372,17 @@ export class Story {
               coreOn
                 ? { text: row('EAST · GEOTHERMAL', 'ONLINE', 'NOMINAL', 'OPEN') }
                 : { text: row('EAST · GEOTHERMAL', 'OFFLINE', 'UNKNOWN', s.has('conduit_welded') ? 'OPEN' : 'BULKHEAD UNPOWERED'), cls: 'bad' },
-              { text: row('WEST · BIO-LAB', 'LOCAL', 'NOMINAL', 'QUARANTINE LOCK'), cls: 'warn' },
-              { text: row('NORTH · COMMS', 'LOCAL', 'Δ −0.4 ATM', 'SEALED'), cls: 'warn' },
-              { text: row('SOUTH · SUB DOCK', 'OFFLINE', 'FLOODED', 'SEALED'), cls: 'bad' },
+              s.has('rostova_released')
+                ? { text: row('WEST · BIO-LAB', 'LOCAL', 'NOMINAL', 'DECON CYCLE') }
+                : { text: row('WEST · BIO-LAB', 'LOCAL', 'NOMINAL', 'QUARANTINE LOCK'), cls: 'warn' },
+              s.has('north_power')
+                ? { text: row('NORTH · COMMS', 'MAIN', 'NOMINAL', 'OPEN') }
+                : s.has('north_equalised')
+                  ? { text: row('NORTH · COMMS', 'DARK', 'NOMINAL', 'OPEN'), cls: 'warn' }
+                  : { text: row('NORTH · COMMS', 'LOCAL', 'Δ −0.4 ATM', 'SEALED'), cls: 'warn' },
+              s.has('dock_drained')
+                ? { text: row('SOUTH · SUB DOCK', 'MAIN', 'NOMINAL', 'OPEN') }
+                : { text: row('SOUTH · SUB DOCK', 'OFFLINE', 'FLOODED', 'SEALED'), cls: 'bad' },
               { text: '' },
               { text: `ESCAPE SUBMERSIBLE  : DOCKED · OVERRIDE CODES ${codes}/3 · BALLAST EMPTY`, cls: 'warn' },
               { text: `HUB STRUCTURAL LOAD : ${STAGES[s.stage]}`, cls: s.stage >= 1 ? 'bad' : undefined },
@@ -396,9 +439,15 @@ export class Story {
             return [
               { text: `${'BULKHEAD'.padEnd(12)}${'STATE'.padEnd(10)}SERVO` },
               { text: '─'.repeat(64), cls: 'dimln' },
-              { text: `${'N-1'.padEnd(12)}${'SEALED'.padEnd(10)}PRESSURE INTERLOCK`, cls: 'warn' },
-              { text: `${'W-1'.padEnd(12)}${'LOCKED'.padEnd(10)}QUARANTINE PROTOCOL 7`, cls: 'warn' },
-              { text: `${'S-1'.padEnd(12)}${'SEALED'.padEnd(10)}DOCK FLOODED`, cls: 'bad' },
+              s.has('north_equalised')
+                ? { text: `${'N-1'.padEnd(12)}${'OPEN'.padEnd(10)}PRESSURE BALANCED` }
+                : { text: `${'N-1'.padEnd(12)}${'SEALED'.padEnd(10)}PRESSURE INTERLOCK`, cls: 'warn' },
+              s.has('rostova_released')
+                ? { text: `${'W-1'.padEnd(12)}${'OPEN'.padEnd(10)}DECON CYCLE (MEDICAL)` }
+                : { text: `${'W-1'.padEnd(12)}${'LOCKED'.padEnd(10)}QUARANTINE PROTOCOL 7 · INTERCOM`, cls: 'warn' },
+              s.has('dock_drained')
+                ? { text: `${'S-1'.padEnd(12)}${'OPEN'.padEnd(10)}DOCK DRY` }
+                : { text: `${'S-1'.padEnd(12)}${'SEALED'.padEnd(10)}DOCK FLOODED`, cls: 'bad' },
               eOpen ? { text: `${'E-1'.padEnd(12)}${'OPEN'.padEnd(10)}POWERED` } : { text: `${'E-1'.padEnd(12)}${'CLOSED'.padEnd(10)}NO POWER`, cls: 'bad' },
               { text: `${'M-1'.padEnd(12)}${(s.has('closet_open') ? 'OPEN' : 'LOCKED').padEnd(10)}KEYPAD (MAINTENANCE)` },
               { text: '' },
