@@ -2,6 +2,7 @@ import type { GameState } from '../state/GameState';
 import type { Trait } from '../state/Chronicle';
 import type { CrewId } from './crew';
 import { bram, mercer, rostova, sparks } from './dialogueWings';
+import { addInterviews } from './interview';
 
 /**
  * Dialogue is pure data. Lines can be functions of GameState so the same tree
@@ -625,6 +626,7 @@ const sato: DialogueTree = {
 };
 
 export const DIALOGUES: Partial<Record<CrewId, DialogueTree>> = { thorne, toby, sato, rostova, mercer, sparks, bram };
+addInterviews(DIALOGUES);
 
 export function resolveText(t: Text, s: GameState): string {
   return typeof t === 'function' ? t(s) : t;

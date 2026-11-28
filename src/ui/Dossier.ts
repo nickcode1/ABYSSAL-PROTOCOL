@@ -1,4 +1,6 @@
-import { CREW, CREW_ORDER } from '../data/crew';
+import { CREW, CREW_ORDER, type CrewId } from '../data/crew';
+import { heardAlibi, nightOf } from '../data/interview';
+import { PLACE_NAME, verdict } from '../data/night';
 import type { GameState } from '../state/GameState';
 import { TRAITS } from '../state/Chronicle';
 import { $, esc } from './dom';
@@ -17,8 +19,13 @@ export class Dossier {
   private notes = $('dossier-notes');
   private map = $('dossier-map');
   private debug = $('dossier-debug');
+  private statements = $('dossier-statements');
 
-  constructor(private state: GameState) {
+  constructor(
+    private state: GameState,
+    /** Where a crew member is right now (wing name), for met crew. */
+    private whereIs: (id: CrewId) => string | null = () => null,
+  ) {
     this.root.addEventListener('mousedown', (e) => e.stopPropagation());
   }
 
@@ -53,8 +60,22 @@ export class Dossier {
       const [label, cls] = this.rapport(s.chronicle.trustOf(id));
       return `<div class="crew-card"><div class="chip" style="background-image:url(${portrait(id)})"></div><div><b>${esc(c.name)}</b><br/>${esc(c.role)}${
         c.holdsCode ? ` · <i>holds code ${c.holdsCode}</i>` : ''
-      }<br/>${met ? `Rapport: <span class="rapport ${cls}">${label}</span>` : `<i>Not yet met — ${esc(c.manifestStatus.toLowerCase())}</i>`}</div></div>`;
+      }<br/>${met ? `Rapport: <span class="rapport ${cls}">${label}</span>` : `<i>Not yet met — ${esc(c.manifestStatus.toLowerCase())}</i>`}${
+        met && this.whereIs(id) ? `<br/><span class="where">Last seen: ${esc(this.whereIs(id)!)}</span>` : ''
+      }</div></div>`;
     }).join('');
+
+    // Alibis heard so far, each checked against the others.
+    const n = nightOf(s);
+    const heard = (id: CrewId) => s.has(heardAlibi(id));
+    const rows = CREW_ORDER.filter(heard).map((id) => {
+      const c = n.claims[id];
+      const v = verdict(n, id, heard);
+      return `<div class="stmt"><div class="chip" style="background-image:url(${portrait(id)})"></div><div><b>${esc(CREW[id].short)}</b>: ${esc(PLACE_NAME[c.place])}${
+        c.with ? `, with ${esc(CREW[c.with].short)}` : ', alone'
+      }<br/><span class="why">${esc(v.why)}</span></div><span class="tag ${v.verdict}">${v.verdict.toUpperCase()}</span></div>`;
+    });
+    this.statements.innerHTML = rows.length ? rows.join('') : '<div class="stmt empty">Ask the crew where they were when the blast hit. Alibis that back each other up — or don\'t — show here.</div>';
 
     this.notes.innerHTML = s.notes.length
       ? [...s.notes]
@@ -72,7 +93,9 @@ export class Dossier {
         `DEBUG (?debug)\nseed: ${s.run.seed}   saboteur: ${s.run.saboteur}   stage: ${s.stage}\n` +
         `archetype: ${ch.archetype()}\n` +
         `traits: ${TRAITS.map((t) => `${t}=${ch.traits[t]}`).join('  ')}\n` +
-        `trust: ${JSON.stringify(ch.trust)}\nflags: ${[...s.flags].join(', ')}\n` +
+        `trust: ${JSON.stringify(ch.trust)}\n` +
+        `night: coached=${n.coached} tobyWith=${n.tobyWith} framed=${n.framed} glimpser=${n.glimpser}\n` +
+        `flags: ${[...s.flags].join(', ')}\n` +
         `chronicle entries: ${ch.entries.length}`;
     }
   }

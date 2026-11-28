@@ -111,7 +111,7 @@ The style target is the reference image: a dark, rusted deep-sea station in an i
 
 - **No real-time timer.** The hub's structural decline (`GameState.advanceStage`) only advances on story events.
 - **The Chronicle records how you play.** Every dialogue choice's tone, every scan of a crew member without asking, every hazard you blunder into, every log you read. Endings and NPC attitudes read from it, so different players get different runs.
-- **The saboteur is seeded per run.** Dialogue lines and clues can be functions of the hidden truth (`s.isSaboteur('thorne')`), so the same evidence reads differently each run.
+- **The saboteur is seeded per run, and so is the whole night.** Clues are derived from one simulated timeline (`night(seed, saboteur)`), so evidence always agrees with itself: innocents' stories corroborate each other, the saboteur's never quite does. No single clue is conclusive (seeded red herrings, ambiguous glimpses); the strongest ones take the most work to reach.
 
 ## Roadmap
 
@@ -128,8 +128,13 @@ The style target is the reference image: a dark, rusted deep-sea station in an i
    - Submersible Dock: flood water, the Mag-Tether, the drain lever, Bram's reboot, the S-1 shortcut, the escape sub
    - North Wing: dark security gauntlet (cameras, tripwires, drone), black box, Sparks, power restored
    - First truth-dependent clues: the injury log (with a seeded red herring), door B-2, black box, CCTV gaps, Bram's buffer
-   - **M3b** — 8 crew on station-wide schedules, deeper dialogue, truth-model clue generation
-4. **M4** — Live sabotage events, full dossier and accusation, playstyle-driven endings
+4. ✅ **M3b** — The investigation:
+   - `data/night.ts` simulates the night of the blast from the seed: where everyone really was (02:55–03:20), the saboteur's route (dock → B-2 → vault → conduit E-2), who saw what, and whether Toby was coached into a false alibi
+   - Every crew member can be asked where they were and what they saw (`data/interview.ts`); innocents tell the truth, the saboteur lies and frames someone. Toby can be pressed into recanting (gently with trust, or by force)
+   - Dossier statements board: each heard alibi is marked corroborated / contradicted / unconfirmed; crew cards show where each person was last seen
+   - The black box, CCTV review and Bram's recovered corridor log (Comms access terminal, once he's online and the North has power) are all generated from the same night
+   - Crew walk the whole station on story-phase routines with grid A* pathfinding through open doors (`world/Pathfinder.ts`, `story/Schedules.ts`)
+5. **M4** — Live sabotage events, the accusation and boarding, playstyle-driven endings
 
 ## Desktop build (later)
 

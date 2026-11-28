@@ -152,7 +152,7 @@ export class DialogueUI {
       return;
     }
     if (this.choices.length) {
-      for (let i = 0; i < Math.min(4, this.choices.length); i++) if (input.wasPressed(`Digit${i + 1}`)) return this.choose(i);
+      for (let i = 0; i < Math.min(9, this.choices.length); i++) if (input.wasPressed(`Digit${i + 1}`)) return this.choose(i);
       if (input.wasPressed('ArrowDown', 'KeyS')) {
         this.sel = (this.sel + 1) % this.choices.length;
         this.highlight();

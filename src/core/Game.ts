@@ -9,6 +9,7 @@ import { Renderer } from '../render/Renderer';
 import { GameState, STAGES } from '../state/GameState';
 import { clearSave, readSave, writeSave } from '../state/Save';
 import { loadSettings, saveSettings, type Resolution } from '../state/Settings';
+import { Schedules } from '../story/Schedules';
 import { Story } from '../story/Story';
 import { Flashlight } from '../systems/Flashlight';
 import { Flora } from '../systems/Flora';
@@ -131,6 +132,7 @@ export class Game {
   readonly dossier: Dossier;
   readonly menus: Menus;
   readonly story: Story;
+  readonly schedules: Schedules;
 
   mode: Mode = 'title';
   t = 0;
@@ -318,7 +320,10 @@ export class Game {
     this.terminal = new Terminal(this.audio);
     this.keypad = new Keypad(this.audio);
     this.relay = new RelayPuzzle(this.audio, this.state.rng);
-    this.dossier = new Dossier(this.state);
+    this.dossier = new Dossier(this.state, (id) => {
+      const l = this.station.chunkAt(this.npc(id).position);
+      return l ? l.name.split(' — ')[0] : null;
+    });
     this.menus = new Menus(
       this.settings,
       {
@@ -347,6 +352,8 @@ export class Game {
 
     this.minimap = new Minimap(this.station);
     this.story = new Story(this);
+    this.schedules = new Schedules(this);
+    this.schedules.refresh();
     this.wireState();
     this.registerNpcInteractions();
     this.hud.setStage(0, false);
@@ -408,6 +415,7 @@ export class Game {
     this.checkpoint.set(save.checkpoint[0], 0, save.checkpoint[1]);
     this.player.position.copy(this.checkpoint);
     this.story.applyWorld(true);
+    this.schedules.refresh();
     const seen: [string, Parameters<Minimap['reveal']>[0]][] = [
       ['east_entered', 'east'],
       ['west_entered', 'west'],
