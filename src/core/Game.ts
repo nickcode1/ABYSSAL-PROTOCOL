@@ -644,7 +644,8 @@ export class Game {
     this.barks.delete(npc.id);
     if (npc.id !== 'sato' || this.state.has('sato_freed')) this.state.meet(npc.id);
     this.state.chronicle.record('talk', `Spoke with ${npc.name}`, {}, { npc: npc.id, once: `talk_${npc.id}` });
-    this.player.aimDir.copy(npc.position).sub(this.player.position).setY(0).normalize();
+    this.player.heading.copy(npc.position).sub(this.player.position).setY(0).normalize();
+    this.player.aimDir.copy(this.player.heading);
     this.dialogue.open(tree, () => {
       npc.talking = false;
       this.closeModal();
@@ -740,13 +741,13 @@ export class Game {
       due.forEach((x) => x.fn());
     }
 
-    // ---- aim ----
+    // ---- mouse aim (tools) ----
     this.raycaster.setFromCamera(input.ndc, this.rig.camera);
     this.hasAim = !!this.raycaster.ray.intersectPlane(this.ground, this.aimPoint);
+    const aim = controlling && this.hasAim ? this.aimPoint : null;
 
     // ---- actors ----
     const collision = this.station.collision;
-    const aim = controlling && this.hasAim ? this.aimPoint : null;
     const here = this.currentChunk;
     const [pc, pr] = here ? this.station.localCell(here, this.player.position) : [0, 0];
     const wading = !!here && here.isWading(pc, pr);
@@ -820,6 +821,7 @@ export class Game {
     if (modeAtStart === 'relay') this.relay.update(dt, input);
 
     // ---- camera, light, labels, HUD ----
+    // Lead toward where you're aiming, so you can see what the lamp is lighting.
     this.rig.update(dt, this.player.position, aim);
     // Shadow frustum follows the player so every wing gets crisp shadows.
     this.updateAmbient(dt);

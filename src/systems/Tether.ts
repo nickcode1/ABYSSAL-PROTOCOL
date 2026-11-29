@@ -4,7 +4,8 @@ import { BurstParticles } from '../world/Particles';
 
 export const TETHER_RANGE = 13;
 const SPEED = 46;
-const AIM_COS = 0.86;
+/** Forgiving cone (~37°): facing comes from 8-way movement, so targets are rarely dead ahead. */
+const AIM_COS = 0.8;
 const HOLD = 0.35;
 
 export interface TetherTarget {

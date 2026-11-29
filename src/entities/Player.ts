@@ -15,7 +15,14 @@ export class Player {
   readonly position: THREE.Vector3;
   readonly velocity = new THREE.Vector3();
   readonly radius = 0.42;
-  /** Unit vector the player is aiming/facing on the ground plane. */
+  /**
+   * Twin-stick control: the body and the tools point independently.
+   * `heading` is where the body wants to face (the last direction walked, or
+   * toward someone you're talking to); `lookDir` is the body's smoothed actual
+   * facing; `aimDir` is where the lamp and tools point (the mouse).
+   */
+  readonly heading = new THREE.Vector3(0, 0, -1);
+  readonly lookDir = new THREE.Vector3(0, 0, -1);
   readonly aimDir = new THREE.Vector3(0, 0, -1);
   facing = Math.PI;
   dashTimer = 0;
@@ -51,18 +58,17 @@ export class Player {
       axis.set(sx * this.viewRight.x + sy * this.viewDown.x, sx * this.viewRight.y + sy * this.viewDown.y);
     }
 
-    // Aim always follows the mouse; if there is no aim point, face the move direction.
-    if (aimPoint) {
-      const dx = aimPoint.x - this.position.x;
-      const dz = aimPoint.z - this.position.z;
-      const len = Math.hypot(dx, dz);
-      if (len > 0.3) this.aimDir.set(dx / len, 0, dz / len);
-    } else if (axis.lengthSq() > 0) this.aimDir.set(axis.x, 0, axis.y).normalize();
+    // The body faces where you walk (standing still keeps the last heading)...
+    if (axis.lengthSq() > 0) this.heading.set(axis.x, 0, axis.y).normalize();
+    // ...while the lamp and tools follow the mouse. No mouse aim: tools point where the body faces.
+    if (aimPoint && Math.hypot(aimPoint.x - this.position.x, aimPoint.z - this.position.z) > 0.3)
+      this.aimDir.set(aimPoint.x - this.position.x, 0, aimPoint.z - this.position.z).normalize();
+    else if (!aimPoint) this.aimDir.copy(this.lookDir);
 
     this.dashCooldown = Math.max(0, this.dashCooldown - dt);
     if (input && this.dashCooldown <= 0 && (input.wasPressed('Space') || input.mousePressed(2))) {
       if (axis.lengthSq() > 0) this.dashDir.set(axis.x, 0, axis.y).normalize();
-      else this.dashDir.copy(this.aimDir);
+      else this.dashDir.copy(this.lookDir);
       this.dashTimer = DASH_TIME;
       this.dashCooldown = DASH_COOLDOWN;
       this.onDash?.(this.position, this.dashDir);
@@ -83,11 +89,12 @@ export class Player {
     this.position.z += this.velocity.z * dt;
     world.resolve(this.position, this.radius);
 
-    // Face aim direction smoothly (the suit's chest lamp points where you look).
-    const target = Math.atan2(this.aimDir.x, this.aimDir.z);
+    // Turn smoothly toward the heading; the chest lamp swings with the body.
+    const target = Math.atan2(this.heading.x, this.heading.z);
     let d = target - this.facing;
     d = Math.atan2(Math.sin(d), Math.cos(d));
-    this.facing += d * (1 - Math.exp(-18 * dt));
+    this.facing += d * (1 - Math.exp(-16 * dt));
+    this.lookDir.set(Math.sin(this.facing), 0, Math.cos(this.facing));
     this.model.setFacing(this.facing);
 
     const speed = Math.hypot(this.velocity.x, this.velocity.z);

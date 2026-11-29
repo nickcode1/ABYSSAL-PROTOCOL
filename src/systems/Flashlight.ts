@@ -11,7 +11,7 @@ const WARM = new THREE.Color(0xffe2b0);
 const SCAN = new THREE.Color(0x4ff6ff);
 
 /**
- * Mouse-aimed suit lamp. A real SpotLight lights the scene (and casts shadows on
+ * Mouse-aimed suit lamp (independent of which way the diver walks). A real SpotLight lights the scene (and casts shadows on
  * High quality) while an additive cone mesh fakes the volumetric beam. Holding
  * the scanner morphs it into a wider cyan sweep.
  */

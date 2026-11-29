@@ -27,8 +27,8 @@ Saves are a single checkpoint slot in localStorage. **NEW DIVE** on the title sc
 
 | Input | Action |
 |---|---|
-| WASD / Arrows | Move |
-| Mouse | Aim the suit lamp |
+| WASD / Arrows | Move. The diver's body always faces the way they walk |
+| Mouse | Aim the suit lamp and tools (scanner, welder, tether) independently of the body |
 | Hold Left Click | Use the equipped tool. Scanner: crew biometrics, hidden wiring, keypad residue, laser tripwires. Welder: feather the trigger and keep the heat needle in the green |
 | Click (Mag-Tether) | Fire the grapple at the ◎ plate you're aiming near: levers out of reach, security drones |
 | E | Interact / talk |

@@ -207,7 +207,8 @@ export class Hud {
     this.hurt.style.opacity = String(Math.min(1, amount));
   }
 
-  setCursor(x: number, y: number, scanning: boolean): void {
+  setCursor(x: number, y: number, scanning: boolean, visible = true): void {
+    this.cursor.style.visibility = visible ? 'visible' : 'hidden';
     this.cursor.style.left = `${x}px`;
     this.cursor.style.top = `${y}px`;
     this.cursor.classList.toggle('scan', scanning);
