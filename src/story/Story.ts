@@ -6,6 +6,7 @@ import { conduitTrace, grateSealClue } from '../data/truth';
 import { STAGES } from '../state/GameState';
 import type { TermLine, TermMenu } from '../ui/Terminal';
 import type { Level } from '../world/Level';
+import { Endgame } from './Endgame';
 import { NorthWing } from './NorthWing';
 import { SouthWing } from './SouthWing';
 import { WestWing } from './WestWing';
@@ -22,6 +23,7 @@ export class Story {
   readonly west: WestWing;
   readonly south: SouthWing;
   readonly north: NorthWing;
+  readonly endgame: Endgame;
 
   constructor(private g: Game) {
     this.atrium = g.station.level('atrium');
@@ -32,6 +34,7 @@ export class Story {
     this.west = new WestWing(g);
     this.south = new SouthWing(g);
     this.north = new NorthWing(g);
+    this.endgame = new Endgame(g);
     g.state.bus.on('flag', (f) => {
       if (f === 'code_beta') {
         g.audio.itemGet();
@@ -61,7 +64,7 @@ export class Story {
   refreshObjective(): void {
     const s = this.s;
     let o: string;
-    const wing = this.north.objective() ?? this.south.objective() ?? this.west.objective();
+    const wing = this.endgame.objective() ?? this.north.objective() ?? this.south.objective() ?? this.west.objective();
     if (wing) o = wing;
     else if (s.has('core_online')) {
       if (!s.has('sato_freed')) o = 'Free whoever is trapped behind the grate in the Core chamber';
@@ -127,6 +130,7 @@ export class Story {
     this.west.applyWorld(instant);
     this.south.applyWorld(instant);
     this.north.applyWorld(instant);
+    this.endgame.applyWorld(instant);
   }
 
   /** Whether a crew member can be spoken to face-to-face right now (others answer intercoms). */
@@ -150,6 +154,7 @@ export class Story {
     this.west.update(dt);
     this.south.update(dt);
     this.north.update(dt);
+    this.endgame.update(dt);
     const g = this.g;
     const sato = g.npc('sato');
     if (!this.s.has('sato_freed') && !this.s.has('sato_called') && sato.position.distanceTo(g.player.position) < 12) {

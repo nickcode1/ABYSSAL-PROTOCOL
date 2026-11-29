@@ -1312,3 +1312,215 @@ kbd {
   color: var(--amber-hi);
   text-shadow: 2px 2px 0 var(--void);
 }
+
+/* ---------- Milestone 4: boarding & endings ---------- */
+#boarding {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(3, 5, 9, 0.78);
+  cursor: default;
+}
+.board-inner {
+  width: min(980px, 94vw);
+  max-height: 92vh;
+  overflow-y: auto;
+  padding: 18px 22px;
+  background: rgba(10, 12, 16, 0.96);
+  border: 2px solid #6b7480;
+  box-shadow: 0 0 0 2px #07090c, inset 0 0 0 2px #1c222a, 8px 8px 0 2px rgba(0, 0, 0, 0.6);
+  font: 18px/1.3 var(--term);
+}
+.board-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+.board-head h2 {
+  font: 30px var(--pixel);
+  color: var(--amber-hi);
+  margin: 0;
+}
+.seats {
+  font: 28px var(--term);
+  color: var(--teal-hi);
+}
+.seats.over {
+  color: var(--red);
+  animation: blink 0.5s steps(1) infinite;
+}
+.board-sub {
+  color: var(--dim);
+  margin: 4px 0 12px;
+}
+.brows {
+  display: grid;
+  gap: 6px;
+}
+.brow {
+  display: grid;
+  grid-template-columns: 44px 1fr auto;
+  gap: 12px;
+  align-items: center;
+  padding: 6px 8px;
+  background: #151a20;
+  border: 2px solid #2c343e;
+}
+.bface {
+  width: 40px;
+  height: 40px;
+  background: center / cover no-repeat;
+  image-rendering: pixelated;
+  border: 2px solid #07090c;
+}
+.bname b {
+  color: var(--ink);
+  font-size: 20px;
+}
+.bname span {
+  color: var(--dim);
+  margin-left: 8px;
+}
+.bname i {
+  display: block;
+  font-style: normal;
+  font-size: 16px;
+}
+.bname .vol {
+  color: var(--teal-hi);
+}
+.bname .warnn {
+  color: var(--amber);
+}
+.bname .acc {
+  color: var(--red);
+}
+.bbtns {
+  display: flex;
+  gap: 6px;
+}
+.bbtn {
+  font: 17px var(--term);
+  color: var(--dim);
+  background: #0c0f13;
+  border: 2px solid #3b434d;
+  padding: 3px 10px;
+  cursor: pointer;
+}
+.bbtn:hover {
+  color: var(--ink);
+  border-color: #6b7480;
+}
+.bbtn.on {
+  color: #07090c;
+  background: var(--teal);
+  border-color: var(--teal-hi);
+}
+.bbtn.on.stay {
+  background: var(--amber);
+  border-color: var(--amber-hi);
+}
+.bbtn.on.acc {
+  background: var(--red);
+  border-color: #ff8a7a;
+  color: var(--ink);
+}
+.bbtn.go {
+  color: #07090c;
+  background: var(--amber-hi);
+  border-color: #fff1b0;
+  font-size: 22px;
+  padding: 6px 18px;
+}
+.bbtn.disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.accuse {
+  margin: 12px 0 6px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.accuse b {
+  color: var(--red);
+  margin-right: 6px;
+}
+.accuse .hint,
+.brow .na {
+  color: var(--dim);
+  margin-left: 8px;
+}
+.board-foot {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 12px;
+}
+#ending {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  background: var(--void);
+  display: grid;
+  justify-items: center;
+  cursor: default;
+}
+.ending-inner {
+  width: min(860px, 92vw);
+  padding: 7vh 0 6vh;
+  text-align: center;
+}
+.ending-inner .eyebrow {
+  font: 18px var(--term);
+  color: var(--dim);
+  letter-spacing: 0.2em;
+}
+.ending-inner h1 {
+  font: clamp(40px, 6vw, 72px) / 1 var(--pixel);
+  color: var(--amber-hi);
+  margin: 10px 0 24px;
+}
+.beat {
+  font: clamp(22px, 2.4vw, 28px) / 1.35 var(--term);
+  color: var(--ink);
+  margin: 0 0 14px;
+  animation: fadeLine 0.6s steps(4) both;
+}
+.ending-inner .skip {
+  margin-top: 24px;
+  font: 18px var(--term);
+  color: var(--dim);
+}
+.epilogue {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 26px 0 18px;
+  text-align: left;
+  font: 18px/1.3 var(--term);
+  color: var(--dim);
+  animation: fadeLine 0.8s steps(4) both;
+}
+.ep {
+  display: grid;
+  grid-template-columns: 44px 1fr;
+  gap: 10px;
+  align-items: center;
+}
+.ep b {
+  color: var(--ink);
+}
+.arch {
+  font: 24px var(--term);
+  color: var(--teal-hi);
+}
+.arch b {
+  color: var(--amber-hi);
+}
+.stats {
+  font: 17px var(--term);
+  color: var(--dim);
+  margin-bottom: 22px;
+}

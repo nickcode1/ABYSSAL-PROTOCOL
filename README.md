@@ -134,7 +134,11 @@ The style target is the reference image: a dark, rusted deep-sea station in an i
    - Dossier statements board: each heard alibi is marked corroborated / contradicted / unconfirmed; crew cards show where each person was last seen
    - The black box, CCTV review and Bram's recovered corridor log (Comms access terminal, once he's online and the North has power) are all generated from the same night
    - Crew walk the whole station on story-phase routines with grid A* pathfinding through open doors (`world/Pathfinder.ts`, `story/Schedules.ts`)
-5. **M4** — Live sabotage events, the accusation and boarding, playstyle-driven endings
+5. ✅ **M4** — The endgame (`story/Endgame.ts`, `data/endings.ts`, `ui/Boarding.ts`):
+   - Readying the sub: charge the battery at dock control, break the ballast intake free from outside (tether), collect Alpha (Thorne, once the sub has power); withheld Beta/Gamma are handed over once it's charged
+   - Two live sabotage events, staged by the saboteur physically walking to the site (crew or you can witness it): the CO₂ scrubber (cuts the charge; weld it) and the cradle clamps (hub → COLLAPSE IMMINENT; tether both releases). Each leaves forensics (keycard clearance + residue, a dropped personal item) and witness statements
+   - Boarding: 6 seats for 7 humans. Board, restrain or leave each person; Bram and the Bathys case each cost a seat; crew who trust you volunteer to stay; you can stay at the manual release yourself; naming the saboteur is optional
+   - Endings composed from the outcome (The Long Ascent, Left in the Dark, Chain of Custody, Six Kilometres Up, Lost Contact, Mutiny, The Last Light), plus Bathys, Bram, every abandoned or volunteering crew member, a per-crew epilogue driven by trust, and your Chronicle archetype
 
 ## Desktop build (later)
 

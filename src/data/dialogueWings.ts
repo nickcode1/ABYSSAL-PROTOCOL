@@ -137,7 +137,8 @@ const gammaGive: Effect[] = [
 const gammaChoices = (text: string, tone?: Tone): Choice[] => [
   { text, tone, ifNotFlag: 'code_gamma', when: (s) => s.isSaboteur('mercer'), next: 'gamma_eager' },
   { text, tone, ifNotFlag: 'code_gamma', when: (s) => !s.isSaboteur('mercer') && (s.chronicle.trustOf('mercer') >= 6 || s.has('promised_bathys')), next: 'gamma_give' },
-  { text, tone, ifNotFlag: 'code_gamma', when: (s) => !s.isSaboteur('mercer') && s.chronicle.trustOf('mercer') < 6 && !s.has('promised_bathys'), next: 'gamma_withhold' },
+  { text, tone, ifNotFlag: 'code_gamma', when: (s) => !s.isSaboteur('mercer') && s.chronicle.trustOf('mercer') < 6 && !s.has('promised_bathys') && !s.has('sub_charged'), next: 'gamma_withhold' },
+  { text, tone, ifNotFlag: 'code_gamma', when: (s) => !s.isSaboteur('mercer') && s.chronicle.trustOf('mercer') < 6 && !s.has('promised_bathys') && s.has('sub_charged'), next: 'gamma_late' },
 ];
 
 const openChoices: Choice[] = [
@@ -255,6 +256,13 @@ export const mercer: DialogueTree = {
     gamma_eager: {
       speaker: 'mercer',
       text: 'Gamma — here, take it. The sooner that sub launches, the better. For all of us. Especially for us.',
+      effects: gammaGive,
+      next: null,
+    },
+    gamma_late: {
+      speaker: 'mercer',
+      mood: 'tired',
+      text: "The sub has power. I can hear her from here. ...Gamma. Keyed through the port. Whether the specimen goes with you is your choice now.",
       effects: gammaGive,
       next: null,
     },

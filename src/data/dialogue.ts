@@ -65,6 +65,7 @@ const thorne: DialogueTree = {
   start: (s) => {
     if (!s.has('met_thorne')) return 'intro';
     if (s.has('scanned_thorne') && !s.has('thorne_scan_raised')) return 'scan_raised';
+    if (s.has('sub_charged') && !s.has('code_alpha')) return 'alpha';
     if (s.has('core_online') && !s.has('m2_reported')) return 'after_core';
     if (s.has('m2_reported') && !s.has('rostova_released') && !s.has('thorne_west')) return 'west_hint';
     if (s.has('console_checked') && !s.has('thorne_after_console')) return 'after_console';
@@ -266,6 +267,21 @@ const thorne: DialogueTree = {
       speaker: 'thorne',
       mood: 'warm',
       text: 'As okay as anyone can be six kilometres down. Thank you for asking. Again.',
+      next: null,
+    },
+    alpha: {
+      speaker: 'thorne',
+      mood: 'tired',
+      text: (s) =>
+        s.isSaboteur('thorne')
+          ? "The sub has power. Then here — Alpha. Keyed. ...We're leaving together, contractor. All of us. That's how this ends."
+          : s.chronicle.trustOf('thorne') >= 0
+            ? 'She has power. I said I would, so — Alpha. Keyed. Get them home, Vance. Get them all home.'
+            : "Power's up. Fine. Alpha. Don't make me regret it.",
+      effects: [
+        { type: 'flag', flag: 'code_alpha' },
+        { type: 'note', id: 'code_alpha', title: 'Override Code Alpha', text: 'Thorne keyed Override Code Alpha into my suit once the sub had power.' },
+      ],
       next: null,
     },
     west_hint: {
@@ -488,6 +504,7 @@ const giveCode: Effect[] = [
 ];
 
 const codeChoices = (text: string, tone?: Tone): Choice[] => [
+  { text: 'The sub has power, Mira. We need Beta. Now.', tone: 'pragmatic', ifNotFlag: 'code_beta', when: (s) => s.has('sub_charged') && s.has('sato_withheld'), next: 'code_late' },
   { text, tone, ifNotFlag: 'code_beta', when: (s) => !s.has('core_online'), next: 'code_core_first' },
   { text, tone, ifNotFlag: 'code_beta', when: (s) => s.has('core_online') && s.isSaboteur('sato'), next: 'code_eager' },
   { text, tone, ifNotFlag: 'code_beta', when: (s) => s.has('core_online') && !s.isSaboteur('sato') && s.chronicle.trustOf('sato') >= 0, next: 'code_give' },
@@ -579,6 +596,13 @@ const sato: DialogueTree = {
       speaker: 'sato',
       mood: 'warm',
       text: "Beta? Here — keying it in now. We're on the same side, you and me. Remember that when people start pointing fingers.",
+      effects: giveCode,
+      next: null,
+    },
+    code_late: {
+      speaker: 'sato',
+      mood: 'guarded',
+      text: "...I still don't trust you. But I trust drowning less. Beta. Keyed.",
       effects: giveCode,
       next: null,
     },

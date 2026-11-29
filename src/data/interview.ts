@@ -2,6 +2,7 @@ import type { GameState } from '../state/GameState';
 import { CREW, type CrewId } from './crew';
 import type { Choice, DialogueTree, DNode } from './dialogue';
 import { night, PLACE_NAME } from './night';
+import { Endgame, type EventId } from '../story/Endgame';
 
 /** The run's simulated night, for the current state. */
 export const nightOf = (s: GameState) => night(s.run.seed, s.run.saboteur);
@@ -52,6 +53,25 @@ function interviewNodes(id: CrewId): Record<string, DNode> {
       ],
       next: 'hub',
     },
+    ...Object.fromEntries(
+      (['ev1', 'ev2'] as EventId[]).map((ev) => [
+        `q_${ev}`,
+        {
+          speaker: id,
+          text: (s: GameState) => Endgame.witnessLine(s, id, ev),
+          effects: [
+            { type: 'flag', flag: `heard_${ev}_${id}` },
+            {
+              type: 'note',
+              id: `${ev}_${id}`,
+              title: `${CREW[id].short} on the ${ev === 'ev1' ? 'scrubber' : 'clamps'}`,
+              text: (s: GameState) => `${CREW[id].short}: "${Endgame.witnessLine(s, id, ev)}"`,
+            },
+          ],
+          next: 'hub',
+        } as DNode,
+      ]),
+    ),
     q_refuse: {
       speaker: id,
       mood: 'angry',
@@ -126,6 +146,8 @@ function interviewChoices(id: CrewId): Choice[] {
     { text: 'Where were you when the blast hit?', tone: 'suspicious', ifNotFlag: heardAlibi(id), when: no, next: 'q_refuse' },
     { text: 'Did you see anyone moving around that night?', tone: 'pragmatic', ifNotFlag: heardSeen(id), when: ok, next: 'q_seen' },
     { text: 'Did you see anyone moving around that night?', tone: 'pragmatic', ifNotFlag: heardSeen(id), when: no, next: 'q_refuse' },
+    { text: 'Did you see anyone near the scrubber before it failed?', tone: 'suspicious', ifFlag: 'ev1_fired', ifNotFlag: `heard_ev1_${id}`, when: ok, next: 'q_ev1' },
+    { text: 'Did you see anyone at dock control before the clamps locked?', tone: 'suspicious', ifFlag: 'ev2_fired', ifNotFlag: `heard_ev2_${id}`, when: ok, next: 'q_ev2' },
   ];
   if (id === 'toby') {
     // Only once the contradiction is on the table: Toby's story and his real companion's story disagree.

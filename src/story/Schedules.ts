@@ -13,6 +13,7 @@ import { Pathfinder } from '../world/Pathfinder';
 export class Schedules {
   private anchors: Record<string, Waypoint>;
   private current = new Map<CrewId, string>();
+  private held = new Set<CrewId>();
   private pathfinder: Pathfinder;
 
   constructor(private g: Game) {
@@ -43,14 +44,29 @@ export class Schedules {
       north_check: at('north', 12, 21, 14),
       sonar: at('north', 5, 6.5, 16),
     };
+    // Gathering spots along the dock walkway, facing the sub.
+    (['thorne', 'sato', 'rostova', 'sparks', 'bram'] as CrewId[]).forEach((id, i) => (this.anchors[`gather_${id}`] = at('south', 12 + i * 3, 7.5, 999, 0)));
     for (const n of g.npcs) n.pathfinder = (a, b) => this.pathfinder.find(a, b);
     g.state.bus.on('flag', () => g.after(0.5, () => this.refresh()));
+  }
+
+  /** Story control of one NPC (a staged sabotage): routines leave them alone until released. */
+  hold(id: CrewId): void {
+    this.held.add(id);
+  }
+
+  release(id: CrewId): void {
+    this.held.delete(id);
+    this.current.delete(id);
+    this.refresh();
   }
 
   /** Which loop each person should be on right now (null = leave their scripted behaviour alone). */
   private plan(id: CrewId): string[] | null {
     const s = this.g.state;
     const f = (x: string) => s.has(x);
+    // The hub is collapsing: everyone who can walk makes for the dock.
+    if (f('ev2_fired') && id !== 'mercer' && id !== 'toby') return [`gather_${id}`];
     switch (id) {
       case 'thorne':
         if (!f('m2_reported')) return null;
@@ -76,7 +92,7 @@ export class Schedules {
 
   refresh(): void {
     for (const npc of this.g.npcs) {
-      if (npc.inert) continue;
+      if (npc.inert || this.held.has(npc.id)) continue;
       const stops = this.plan(npc.id);
       if (!stops) continue;
       const key = stops.join('>');

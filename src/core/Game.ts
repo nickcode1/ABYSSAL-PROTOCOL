@@ -26,6 +26,7 @@ import { Menus } from '../ui/Menus';
 import { RelayPuzzle } from '../ui/RelayPuzzle';
 import { Terminal } from '../ui/Terminal';
 import { Minimap } from '../ui/Minimap';
+import { BoardingUI, composeEnding, EndingUI } from '../ui/Boarding';
 import { esc } from '../ui/dom';
 import { Exterior } from '../world/Exterior';
 import type { Level } from '../world/Level';
@@ -36,7 +37,7 @@ import { OCCLUSION } from '../graphics/materials';
 import { separateActors } from './Collision';
 import { Input } from './Input';
 
-export type Mode = 'title' | 'intro' | 'play' | 'dialogue' | 'terminal' | 'dossier' | 'paused' | 'keypad' | 'relay' | 'respawn';
+export type Mode = 'title' | 'intro' | 'play' | 'dialogue' | 'terminal' | 'dossier' | 'paused' | 'keypad' | 'relay' | 'respawn' | 'boarding' | 'ending';
 
 export const TOOL_SCANNER = 0;
 export const TOOL_WELDER = 1;
@@ -131,6 +132,8 @@ export class Game {
   readonly relay: RelayPuzzle;
   readonly dossier: Dossier;
   readonly menus: Menus;
+  readonly boarding: BoardingUI;
+  readonly ending: EndingUI;
   readonly story: Story;
   readonly schedules: Schedules;
 
@@ -320,6 +323,8 @@ export class Game {
     this.terminal = new Terminal(this.audio);
     this.keypad = new Keypad(this.audio);
     this.relay = new RelayPuzzle(this.audio, this.state.rng);
+    this.boarding = new BoardingUI(this.state, this.audio);
+    this.ending = new EndingUI(this.audio);
     this.dossier = new Dossier(this.state, (id) => {
       const l = this.station.chunkAt(this.npc(id).position);
       return l ? l.name.split(' — ')[0] : null;
@@ -646,6 +651,35 @@ export class Game {
     });
   }
 
+  /** The boarding call: choose who goes. Launching ends the run. */
+  openBoarding(): void {
+    this.openModal('boarding');
+    this.boarding.open((choice) => {
+      if (!choice) return this.closeModal();
+      this.launch(choice);
+    });
+  }
+
+  private launch(choice: Parameters<typeof composeEnding>[1]): void {
+    this.mode = 'ending';
+    this.silenceTools();
+    this.state.setFlag('launched');
+    this.state.chronicle.record('ending', `Launched: ${Object.entries(choice.crew).map(([k, v]) => `${k}=${v}`).join(' ')} vance=${choice.vance} bram=${choice.bram} specimen=${choice.specimen} accused=${choice.accused}`);
+    const ending = composeEnding(this.state, choice);
+    this.audio.coreStart();
+    this.rig.shake(0.6);
+    this.hud.fade(true, 'SEALING THE HATCH');
+    this.after(2.4, () => {
+      this.hud.show(false);
+      this.hud.fade(false);
+      this.menus.setMenuCursor(true);
+      this.ending.show(ending, () => {
+        clearSave();
+        location.href = location.pathname;
+      });
+    });
+  }
+
   /** Talk over an intercom: same dialogue tree, no one in the room. */
   talkRemote(id: CrewId): void {
     const tree = DIALOGUES[id];
@@ -684,6 +718,10 @@ export class Game {
         this.dossier.hide();
         this.closeModal();
       }
+    } else if (modeAtStart === 'boarding') {
+      if (input.wasPressed('Escape')) this.boarding.cancel();
+    } else if (modeAtStart === 'ending') {
+      if (input.wasPressed('Space', 'Enter', 'KeyE')) this.ending.advance();
     } else if (modeAtStart === 'intro') {
       this.menus.update(dt, input.wasPressed('Space', 'Escape', 'Enter'));
     }
@@ -744,7 +782,7 @@ export class Game {
     // ---- hazards & world ----
     this.flora.update(dt, t, this.player, { lit: (p, from, range) => this.flashlight.inBeam(p, from, range) });
     const outside = here?.theme === 'exterior';
-    this.hazards.externalDrain = this.flora.drain + (outside ? EXTERIOR_DRAIN : 0);
+    this.hazards.externalDrain = this.flora.drain + (outside ? EXTERIOR_DRAIN : 0) + this.story.endgame.drain(here);
     this.hazards.update(dt, t, this.player);
     this.security.update(
       dt,

@@ -211,8 +211,8 @@ export class SouthWing {
       position: sub.pos.clone().add(new THREE.Vector3(0, 0, -CELL * 3.5)),
       range: 3.4,
       promptHeight: 2.0,
-      label: () => 'Inspect the escape submersible',
-      onInteract: () => this.subStatus(),
+      label: () => (s.has('clamps_released') ? 'Board the escape sub' : 'Inspect the escape submersible'),
+      onInteract: () => (s.has('clamps_released') ? g.openBoarding() : this.subStatus()),
     });
 
     const sDoor = this.atrium.doors.find((d) => d.ch === 'S')!;
@@ -332,6 +332,10 @@ export class SouthWing {
             return [{ text: '> VENTING DOCK RESERVE INTO N-WING ...' }, { text: '> Δ 0.0 ATM — N-1 INTERLOCK RELEASED' }];
           },
         },
+        ...(s.has('ev2_fired') && !s.has('clamps_released')
+          ? [{ label: 'CRADLE CLAMPS', run: (): TermLine[] => [{ text: '! CLAMP CONTROL LOCKED OUT — CLEARANCE [CORRUPTED]', cls: 'bad' as const }, { text: '> Manual releases: the two clamp plates on the gantry, either side of the sub.', cls: 'dimln' as const }] }]
+          : []),
+        ...this.g.story.endgame.dockItems(),
       ],
     };
     g.terminal.open(menu, () => {
@@ -387,8 +391,9 @@ export class SouthWing {
             run: (): TermLine[] => [
               { text: `OVERRIDE CODES ..... ${codes}/3`, cls: codes < 3 ? 'warn' : undefined },
               { text: `CRADLE ............. ${s.has('dock_drained') ? 'DRY · CLAMPED' : 'FLOODED'}` },
-              { text: 'BALLAST ............ EMPTY', cls: 'bad' },
-              { text: 'BATTERY ............ 12%', cls: 'bad' },
+              s.has('ballast_filled') ? { text: 'BALLAST ............ TRIMMED' } : { text: 'BALLAST ............ EMPTY', cls: 'bad' },
+              s.has('sub_charged') ? { text: 'BATTERY ............ 100%' } : { text: `BATTERY ............ ${s.has('sub_charging') ? 'CHARGING' : '12%'}`, cls: 'bad' },
+              { text: 'SEATS .............. 6', cls: 'warn' },
               { text: '' },
               { text: '> Launch requires all three override codes and a charged battery.', cls: 'dimln' },
             ],
