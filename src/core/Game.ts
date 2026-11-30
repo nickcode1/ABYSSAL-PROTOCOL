@@ -8,7 +8,7 @@ import { CameraRig } from '../render/CameraRig';
 import { Renderer } from '../render/Renderer';
 import { GameState, STAGES } from '../state/GameState';
 import { clearSave, readSave, writeSave } from '../state/Save';
-import { loadSettings, saveSettings, type Resolution } from '../state/Settings';
+import { loadSettings, RESOLUTIONS, saveSettings } from '../state/Settings';
 import { Schedules } from '../story/Schedules';
 import { Story } from '../story/Story';
 import { Flashlight } from '../systems/Flashlight';
@@ -48,14 +48,19 @@ export const TOOL_SUIT = 3;
 /** O₂ per second while you're out in the open trench. */
 const EXTERIOR_DRAIN = 2.6;
 
-/** Ambient sky/ground per wing theme (hemisphere colours and intensity). */
+/**
+ * Ambient sky/ground per wing theme (hemisphere colours and intensity). Kept
+ * well under 15% so most of every room sits in deep shadow and the practical
+ * lights (lamps, CRTs, your suit lamp) do the work.
+ */
 const AMBIENT: Record<string, { sky: number; ground: number; i: number }> = {
-  station: { sky: 0x6c7a92, ground: 0x2a2622, i: 1.3 },
-  bio: { sky: 0x6c8a7a, ground: 0x24281e, i: 1.25 },
-  dock: { sky: 0x5c7a96, ground: 0x1e2630, i: 1.2 },
-  security: { sky: 0x56648a, ground: 0x221a20, i: 0.9 },
-  securityLit: { sky: 0x7a88a8, ground: 0x2a2a30, i: 1.3 },
-  exterior: { sky: 0x2e6a82, ground: 0x0e1a1c, i: 2.0 },
+  station: { sky: 0x8e9c98, ground: 0x17262e, i: 1.6 },
+  bio: { sky: 0x8e9c98, ground: 0x17262e, i: 1.6 },
+  dock: { sky: 0x8e9c98, ground: 0x17262e, i: 1.5 },
+  security: { sky: 0x6e827e, ground: 0x0e171d, i: 1.0 },
+  securityLit: { sky: 0x8e9c98, ground: 0x17262e, i: 1.6 },
+  exterior: { sky: 0x8e9c98, ground: 0x0e171d, i: 2.0 },
+  prologue: { sky: 0x8e9c98, ground: 0x0e171d, i: 1.15 },
 };
 
 const IDLE_BARKS: Partial<Record<CrewId, string[]>> = {
@@ -110,15 +115,16 @@ export class Game {
   readonly flora: Flora;
   readonly tether: Tether;
   readonly security: Security;
-  private hemi = new THREE.HemisphereLight(0x6c7a92, 0x2a2622, 1.3);
+  private hemi = new THREE.HemisphereLight(0x8e9c98, 0x17262e, 1.5);
   readonly interactions = new InteractionSystem();
   readonly scannables: Scannable[] = [];
   readonly keyLight: THREE.DirectionalLight;
   readonly lights: LightPool;
-  /** Faint warm fill that follows the diver so they always read against dark decks. */
-  private suitGlow = new THREE.PointLight(0xffc890, 3.2, 5.5, 2);
+  /** Faint cold fill (lamp spill) that follows the diver so they always read against dark decks. */
+  private suitGlow = new THREE.PointLight(0x8fa09a, 3.4, 5.5, 2);
+  /** The scanner is found in Docking Bay 04 (the prologue), not carried in. */
   readonly tools: ToolSlot[] = [
-    { name: 'SCANNER', icon: 'scanner', owned: true },
+    { name: 'SCANNER', icon: 'scanner', owned: false },
     { name: 'ARC WELDER', icon: 'welder', owned: false },
     { name: 'MAG-TETHER', icon: 'tether', owned: false },
     { name: 'HYDRO-SUIT', icon: 'suit', owned: false, passive: true },
@@ -139,7 +145,10 @@ export class Game {
 
   mode: Mode = 'title';
   t = 0;
-  toolIndex = TOOL_SCANNER;
+  /** Equipped multi-tool module (-1: none yet — lamp only). */
+  toolIndex = -1;
+  /** Whether the scanner sweep is active this frame (story modules read it). */
+  scanningNow = false;
   checkpoint = new THREE.Vector3();
   private lastFrame = 0;
   private aimPoint = new THREE.Vector3();
@@ -166,16 +175,18 @@ export class Game {
     this.station = new Station();
     const center = this.station.center();
     const atrium = this.station.level('atrium');
-    this.checkpoint.copy(atrium.spawns['P']);
+    // New runs wake in Docking Bay 04 (the prologue); ?skipprologue starts in the Atrium.
+    this.checkpoint.copy(this.station.level('prologue').spawns['P']);
 
     // --- atmosphere & lighting ---
     // Very low ambient: the station is lit by its own lamps, screens and your suit light.
-    const water = new THREE.Color(0x030509);
+    // Unlit water and fog are Abyssal Pitch Black (#070B0E).
+    const water = new THREE.Color(0x070b0e);
     this.scene.background = water;
-    this.scene.fog = new THREE.FogExp2(water, 0.018);
+    this.scene.fog = new THREE.FogExp2(water, 0.02);
     this.scene.add(this.hemi);
     // Cold, dim "moonlight" key so silhouettes and wall shadows still read between lamps.
-    this.keyLight = new THREE.DirectionalLight(0x8fa8c8, 0.6);
+    this.keyLight = new THREE.DirectionalLight(0x6e827e, 0.22);
     const sc = this.keyLight.shadow.camera;
     sc.left = -34;
     sc.right = 34;
@@ -197,8 +208,8 @@ export class Game {
     this.scene.add(this.exterior.group);
     this.snow = new MarineSnow(center, new THREE.Vector3(260, 14, 150), 2800);
     this.scene.add(this.snow.points);
-    this.dust = new BurstParticles(120, new THREE.Color(0x7d8a90), 0.3, 4, 0.2, false);
-    this.sparks = new BurstParticles(160, new THREE.Color(0xffb050), 0.16, 0.8, -9);
+    this.dust = new BurstParticles(120, new THREE.Color(0x566360), 0.3, 4, 0.2, false);
+    this.sparks = new BurstParticles(160, new THREE.Color(0xd2a66a), 0.16, 0.8, -9);
     this.scene.add(this.dust.points, this.sparks.points);
     this.sparkTimers = this.station.levels.flatMap((l) => l.sparkSources).map(() => 1 + Math.random() * 3);
 
@@ -336,7 +347,7 @@ export class Game {
         onContinue: () => this.continueRun(),
         onResume: () => this.setPaused(false),
         onResolution: () => {
-          const order: Resolution[] = ['retro', 'crisp', 'native'];
+          const order = RESOLUTIONS;
           this.settings.resolution = order[(order.indexOf(this.settings.resolution) + 1) % order.length];
           this.applySettings();
         },
@@ -361,6 +372,8 @@ export class Game {
     this.schedules.refresh();
     this.wireState();
     this.registerNpcInteractions();
+    // Testing shortcut: start in the Atrium with the scanner, as before the prologue existed.
+    if (new URLSearchParams(location.search).has('skipprologue')) this.skipPrologue(atrium.spawns['P']);
     this.hud.setStage(0, false);
     this.hud.setTools(this.tools, this.toolIndex);
     this.story.refreshObjective();
@@ -376,6 +389,24 @@ export class Game {
     if (this.state.debug) {
       console.info('[ABYSSAL] seed', this.state.run.seed, 'saboteur', this.state.run.saboteur, 'closet', this.state.secrets.closetCode);
       (window as unknown as { __game: Game }).__game = this;
+      // Debug-only: ?flags=a,b sets story flags; ?at=chunk:c,r puts the diver on that local cell.
+      const params = new URLSearchParams(location.search);
+      const flags = params.get('flags');
+      if (flags) {
+        for (const f of flags.split(',')) this.state.flags.add(f.trim());
+        this.story.applyWorld(true);
+        if (this.toolIndex < 0 && this.tools[TOOL_SCANNER].owned) this.toolIndex = TOOL_SCANNER;
+        this.hud.setTools(this.tools, this.toolIndex);
+        this.story.refreshObjective();
+      }
+      const at = params.get('at')?.match(/^(\w+):(-?\d+),(-?\d+)$/);
+      if (at) {
+        const l = this.station.levels.find((x) => x.id === at[1]);
+        if (l) {
+          this.checkpoint.copy(l.cellCenter(Number(at[2]), Number(at[3])));
+          this.player.position.copy(this.checkpoint);
+        }
+      }
     }
     if (new URLSearchParams(location.search).has('autostart')) {
       this.menus.hideTitle();
@@ -384,6 +415,12 @@ export class Game {
   }
 
   start(): void {
+    // Debug-only: ?warp=N simulates N seconds before the first frame (settled lights for screenshots).
+    const warp = this.state.debug ? Number(new URLSearchParams(location.search).get('warp') ?? 0) : 0;
+    for (let i = 0; i < Math.min(600, Math.round(warp / 0.05)); i++) {
+      this.update(0.05);
+      this.input.endFrame();
+    }
     const frame = (now: number) => {
       requestAnimationFrame(frame);
       const dt = this.lastFrame ? Math.min(0.05, (now - this.lastFrame) / 1000) : 0.016;
@@ -419,9 +456,17 @@ export class Game {
     this.state.restore(save);
     this.checkpoint.set(save.checkpoint[0], 0, save.checkpoint[1]);
     this.player.position.copy(this.checkpoint);
+    // Saves from before the prologue existed: treat Docking Bay 04 as already behind you.
+    if (!this.state.has('prologue_done') && this.station.chunkAt(this.checkpoint)?.id !== 'prologue') {
+      this.state.flags.add('prologue_done');
+      this.state.flags.add('pro_scanner');
+    }
     this.story.applyWorld(true);
+    if (this.toolIndex < 0 && this.tools[TOOL_SCANNER].owned) this.toolIndex = TOOL_SCANNER;
     this.schedules.refresh();
     const seen: [string, Parameters<Minimap['reveal']>[0]][] = [
+      ['pro_entered', 'prologue'],
+      ['prologue_done', 'atrium'],
       ['east_entered', 'east'],
       ['west_entered', 'west'],
       ['trench_entered', 'trench'],
@@ -452,7 +497,39 @@ export class Game {
       this.rig.shake(0.9);
     }
     if (resumed) this.state.toast('Suit systems restored from last checkpoint.', 'info');
+    else if (this.story.prologue.active)
+      setTimeout(() => this.state.toast('UMBILICAL SEVERED — the Marlin is adrift. You come to on the grated deck of Airlock 04.', 'alert'), dramatic ? 600 : 0);
     else setTimeout(() => this.state.toast('TETHER SEVERED — your skiff is adrift. You are sealed inside Erebus-9.', 'alert'), dramatic ? 600 : 0);
+  }
+
+  /** Start past the prologue (testing): scanner in hand, standing at `at` in the Atrium. */
+  private skipPrologue(at: THREE.Vector3): void {
+    this.state.flags.add('prologue_done');
+    this.state.flags.add('pro_scanner');
+    this.story.applyWorld(true);
+    this.toolIndex = TOOL_SCANNER;
+    this.checkpoint.copy(at);
+    this.player.position.copy(at);
+  }
+
+  /**
+   * Scripted cut: freeze control, wait `delay` (an animation plays), fade to
+   * black with a caption, run `atBlack` (move the player, set flags), then fade
+   * back in and run `after`.
+   */
+  transition(text: string, delay: number, hold: number, atBlack: () => void, after?: () => void): void {
+    this.mode = 'respawn';
+    this.silenceTools();
+    this.after(delay, () => {
+      this.hud.fade(true, text);
+      this.after(hold, () => {
+        atBlack();
+        this.rig.snapTo(this.player.position);
+        this.hud.fade(false);
+        this.mode = 'play';
+        after?.();
+      });
+    });
   }
 
   private setPaused(p: boolean): void {
@@ -765,7 +842,8 @@ export class Game {
 
     // ---- tools ----
     const lmb = controlling && input.mouseDown(0);
-    const scanning = lmb && this.toolIndex === TOOL_SCANNER;
+    const scanning = lmb && this.toolIndex === TOOL_SCANNER && this.tools[TOOL_SCANNER].owned;
+    this.scanningNow = scanning;
     if (scanning !== this.wasScanning) {
       this.audio.setScanning(scanning);
       this.wasScanning = scanning;
@@ -922,6 +1000,7 @@ export class Game {
     if (this.player.isDashing) h.dashed = true;
     let hint: string | null = null;
     if (h.playTime < 1) hint = null;
+    else if (this.story.prologue.active) hint = this.story.prologue.hint(h.moved);
     else if (!h.moved) hint = '<kbd>WASD</kbd> move · <kbd>Mouse</kbd> aim lamp';
     else if (!h.scanned) hint = '<kbd>Hold LMB</kbd> scan';
     else if (!h.dashed && h.playTime > 20) hint = '<kbd>Space</kbd> dash';
@@ -932,11 +1011,13 @@ export class Game {
     const input = this.input;
     let want = -1;
     for (let i = 0; i < 4; i++) if (input.wasPressed(`Digit${i + 1}`)) want = i;
+    // Right click is the quick-draw for the Diagnostic Scanner.
+    if (input.mousePressed(2)) want = TOOL_SCANNER;
     const wheel = input.consumeWheel();
     if (wheel !== 0) {
       const owned = this.tools.map((tl, i) => (tl.owned && !tl.passive ? i : -1)).filter((i) => i >= 0);
       const k = owned.indexOf(this.toolIndex);
-      want = owned[(k + wheel + owned.length) % owned.length];
+      if (owned.length) want = owned[(k + wheel + owned.length) % owned.length];
     }
     if (want >= 0 && this.tools[want].passive) {
       if (this.tools[want].owned) this.state.toast('The hydro-suit is always on — it lets you survive the trench outside.', 'info');
@@ -1060,7 +1141,8 @@ export class Game {
     const cam = this.rig.camera;
     const v = new THREE.Vector3();
     hud.beginLabels();
-    if (target && !weld.target) hud.label('prompt', v.copy(target.position).setY(target.promptHeight ?? 2.4), `<kbd>E</kbd>${esc(target.label())}`, 'prompt', cam);
+    // Contextual interaction prompt: fixed bottom-centre, only while standing next to something.
+    hud.setPrompt(target && !weld.target ? `<kbd>E</kbd>${esc(target.label())}` : null);
     for (const npc of this.npcs) {
       const head = npc.model.height + 0.45;
       const bark = this.barks.get(npc.id);
@@ -1083,6 +1165,7 @@ export class Game {
     else if (this.security.alarm > 0 && this.mode === 'play') hud.label('watched', v.copy(this.player.position).setY(2.7), '<span class="hi">⚠ ALARM</span>', 'weld', cam);
     const c = this.station.level('atrium').conduit!;
     if (c.reveal > 0.5 && !this.state.has('conduit_welded')) hud.label('conduit', v.copy(c.cutPos).setY(2.2), '⚠ CONDUIT E-2 · <span class="hi">SEVERED</span>', 'scan', cam);
+    this.story.prologue.labels((id, pos, html, cls) => hud.label(id, v.copy(pos), html, cls, cam));
 
     // Welder: gauge on the active target, small markers on nearby weld points.
     if (this.toolIndex === TOOL_WELDER && this.mode === 'play') {

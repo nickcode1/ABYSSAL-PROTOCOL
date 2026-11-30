@@ -57,8 +57,6 @@ export class Hud {
     root.setProperty('--cursor', `url(${Pix.icon('cursor')})`);
     root.setProperty('--cursor-scan', `url(${Pix.icon('cursorScan')})`);
     ($('hud-portrait') as HTMLImageElement).src = portrait('vance');
-    ($('icon-heart') as HTMLImageElement).src = Pix.icon('heart');
-    ($('icon-o2') as HTMLImageElement).src = Pix.icon('o2');
     ($('icon-lamp') as HTMLImageElement).src = Pix.icon('lamp');
     ($('icon-dossier') as HTMLImageElement).src = Pix.icon('dossier');
   }
@@ -127,7 +125,8 @@ export class Hud {
     const key = `${Math.round(o2)}|${Math.round(suit)}|${lamp}`;
     if (key === this.lastVitals) return;
     this.lastVitals = key;
-    this.vO2.classList.toggle('hidden', o2 >= 99.5);
+    // Both bars stay up (compact suit + pressure readout); O₂ pulses once it starts draining.
+    this.vO2.classList.toggle('low', o2 < 35);
     this.vSuit.classList.toggle('low', suit < 30);
     this.o2Fill.style.width = `${o2}%`;
     this.suitFill.style.width = `${suit}%`;
@@ -143,6 +142,18 @@ export class Hud {
       .join('');
   }
 
+  private promptEl = $('prompt');
+  private promptHtml = '';
+
+  /** Bottom-centre [E] interaction prompt; shown only while next to something usable. */
+  setPrompt(html: string | null): void {
+    const next = html ?? '';
+    if (next === this.promptHtml) return;
+    this.promptHtml = next;
+    this.promptEl.innerHTML = next;
+    this.promptEl.classList.toggle('gone', !html);
+  }
+
   /** One short contextual tip at a time (or none). */
   setHint(html: string | null): void {
     if (html === null) {
@@ -153,7 +164,9 @@ export class Hud {
     if (this.hint.innerHTML !== html) this.hint.innerHTML = html;
   }
 
-  toast(text: string, kind: ToastKind = 'info', ms = 3400): void {
+  toast(text: string, kind: ToastKind = 'info', life?: number): void {
+    // Long log lines stay up long enough to read.
+    const ms = life ?? Math.max(3400, Math.min(9000, text.length * 55));
     const el = document.createElement('div');
     el.className = `toast ${kind}`;
     el.textContent = text;

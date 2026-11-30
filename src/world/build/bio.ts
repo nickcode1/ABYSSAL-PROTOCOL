@@ -37,7 +37,7 @@ export interface Pickup {
 const VINE_STALKS = 13;
 
 /** Screen-door glass shared by partitions and specimen tanks. */
-export function glassMaterial(color = 0x7fe8f0, base = 0.12): THREE.ShaderMaterial {
+export function glassMaterial(color = 0x8fb0a8, base = 0.12): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     side: THREE.DoubleSide,
     uniforms: { uColor: { value: new THREE.Color(color) }, uBase: { value: base } },
@@ -85,7 +85,7 @@ export function buildVines(L: Level, cells: [number, number][]): VineRef[] {
   if (!cells.length) return [];
   const n = cells.length * VINE_STALKS;
   const stalks = new THREE.InstancedMesh(stalkGeometry(), toon({ map: Pix.vine() }), n);
-  const buds = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.14, 0), hdr(0xc77dff, 1.5), n);
+  const buds = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.14, 0), hdr(0x7a6a8e, 1.5), n);
   stalks.castShadow = true;
   stalks.receiveShadow = true;
   const refs: VineRef[] = [];
@@ -163,7 +163,7 @@ export function buildPod(L: Level, p: THREE.Vector3): PodRef {
   const bulb = new THREE.Mesh(new THREE.DodecahedronGeometry(0.42, 0), toon({ color: 0x5b2a7a, emissive: 0x2a0a40 }));
   bulb.position.y = 0.72;
   bulb.castShadow = true;
-  const spots = hdr(0xd08cff, 1.4);
+  const spots = hdr(0x8a7a9e, 1.4);
   const spotGeo = new THREE.BoxGeometry(0.08, 0.08, 0.08);
   for (let i = 0; i < 7; i++) {
     const a = (i / 7) * Math.PI * 2;
@@ -195,10 +195,10 @@ export function buildPod(L: Level, p: THREE.Vector3): PodRef {
 /** Interior glass partition: low sill, dithered pane, posts at every cell edge. */
 export function buildGlass(L: Level, cells: [number, number][]): void {
   if (!cells.length) return;
-  const sill = toon({ map: Pix.plain(0x403830, 0.5) });
+  const sill = toon({ map: Pix.plain(0x283333, 0.5) });
   L.instanced(new THREE.BoxGeometry(CELL, 0.6, CELL), sill, cells, 0.3, { cast: true });
   L.instanced(new THREE.BoxGeometry(CELL, 0.14, CELL), sill, cells, WALL_HEIGHT - 0.07);
-  const pane = glassMaterial(0x9ff0ff, 0.1);
+  const pane = glassMaterial(0x9fbab4, 0.1);
   const posts: THREE.Matrix4[] = [];
   for (const [c, r] of cells) {
     const p = L.cellCenter(c, r);
@@ -210,33 +210,33 @@ export function buildGlass(L: Level, cells: [number, number][]): void {
     L.group.add(g);
     posts.push(new THREE.Matrix4().makeTranslation(p.x + (alongX ? CELL / 2 : 0), WALL_HEIGHT / 2, p.z + (alongX ? 0 : CELL / 2)));
   }
-  L.instancedM(new THREE.BoxGeometry(0.14, WALL_HEIGHT, 0.14), occluding(toon({ color: 0x2e2823 })), posts, true);
+  L.instancedM(new THREE.BoxGeometry(0.14, WALL_HEIGHT, 0.14), occluding(toon({ color: 0x1d2627 })), posts, true);
 }
 
 /** Specimen tank: glass cylinder of glowing fluid with something curled up inside. */
 export function buildSpecimenTank(L: Level, p: THREE.Vector3): void {
   const g = new THREE.Group();
   g.position.copy(p);
-  const metal = toon({ map: Pix.plain(0x403830, 0.5) });
+  const metal = toon({ map: Pix.plain(0x283333, 0.5) });
   const base = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.8, 0.36, 8), metal);
   base.position.y = 0.18;
   const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.72, 0.3, 8), metal);
   cap.position.y = 2.25;
-  const fluid = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.54, 1.74, 8), hdr(0x1e8f8a, 0.55, { transparent: true, opacity: 0.85 }));
+  const fluid = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.54, 1.74, 8), hdr(0x2a5a56, 0.55, { transparent: true, opacity: 0.85 }));
   fluid.position.y = 1.23;
-  const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 1.8, 10, 1, true), glassMaterial(0x7fe8f0, 0.06));
+  const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 1.8, 10, 1, true), glassMaterial(0x8fb0a8, 0.06));
   glass.position.y = 1.26;
   // specimen: faceted curled shape with a glowing lure
   const body = new THREE.Mesh(new THREE.IcosahedronGeometry(0.28, 0), toon({ color: 0x1a1420 }));
   body.scale.set(1, 0.7, 1.4);
   body.position.y = 1.2;
-  const lure = new THREE.Mesh(new THREE.OctahedronGeometry(0.06, 0), hdr(0xfff1a0, 2));
+  const lure = new THREE.Mesh(new THREE.OctahedronGeometry(0.06, 0), hdr(0xd2c08a, 2));
   lure.position.set(0, 1.55, 0.25);
   g.add(base, cap, fluid, body, lure, glass);
   base.castShadow = cap.castShadow = true;
   L.group.add(g);
   L.collision.addCircle(p.x, p.z, 0.78);
-  L.addLight(new THREE.Vector3(p.x, 1.4, p.z + 0.8), 0x2ee8d8, 3, 5, { decay: 1.6 });
+  L.addLight(new THREE.Vector3(p.x, 1.4, p.z + 0.8), 0x5a7f78, 3, 5, { decay: 1.6 });
   const seed = p.x * 0.7;
   L.onUpdate((t) => {
     const st = stepped(t, 4);
@@ -263,14 +263,14 @@ export function buildGrowBeds(L: Level, cells: [number, number][]): void {
     pods.push(pod.clone().translate(x + (i - 2) * 0.04, 0.64 + h * 0.5, z));
   }
   L.instanced(mergeGeometries(crops), toon({ color: 0x3f7a4a }), cells, 0, { turn: true, cast: true });
-  L.instanced(mergeGeometries(pods), hdr(0x7ef9b0, 1.1), cells, 0, { turn: true });
+  L.instanced(mergeGeometries(pods), hdr(0x6e9a7a, 1.1), cells, 0, { turn: true });
   for (const [c, r] of cells) {
     const p = L.cellCenter(c, r);
     L.collision.addBox(p.x, p.z, CELL * 0.92, CELL * 0.92);
   }
   // One soft grow-light per bed cluster (every fourth bed) keeps the pool small.
   cells.forEach(([c, r], i) => {
-    if (i % 4 === 0) L.addLight(L.cellCenter(c, r, 1.6), 0x8affc0, 3.5, 5, { decay: 1.6 });
+    if (i % 4 === 0) L.addLight(L.cellCenter(c, r, 1.6), 0x6e9a7a, 3.5, 5, { decay: 1.6 });
   });
 }
 
@@ -279,7 +279,7 @@ export function buildMedBed(L: Level, c: number, r: number, p: THREE.Vector3): v
   const g = new THREE.Group();
   g.position.copy(p).addScaledVector(side, 0.25);
   g.rotation.y = Math.atan2(-side.x, -side.z) + Math.PI / 2;
-  const frame = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.5, 0.9), toon({ map: Pix.plain(0x564b40, 0.5) }));
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.5, 0.9), toon({ map: Pix.plain(0x3a4443, 0.5) }));
   frame.position.y = 0.3;
   const mattress = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.16, 0.82), toon({ color: 0xc9d6dc }));
   mattress.position.y = 0.62;
@@ -287,9 +287,9 @@ export function buildMedBed(L: Level, c: number, r: number, p: THREE.Vector3): v
   pillow.position.set(-0.68, 0.74, 0);
   const sheet = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.06, 0.86), toon({ color: 0x6c8fa0 }));
   sheet.position.set(0.35, 0.72, 0);
-  const pole = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.6, 0.06), toon({ color: 0x8f7f6a }));
+  const pole = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.6, 0.06), toon({ color: 0x566360 }));
   pole.position.set(-0.95, 0.8, 0.5);
-  const screen = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.26, 0.06), hdr(0x4ade80, 1.2));
+  const screen = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.26, 0.06), hdr(0x4e9a62, 1.2));
   screen.position.set(-0.95, 1.5, 0.5);
   frame.castShadow = mattress.castShadow = true;
   g.add(frame, mattress, pillow, sheet, pole, screen);
@@ -305,13 +305,13 @@ export function buildSuitRack(L: Level, c: number, r: number, p: THREE.Vector3):
   const g = new THREE.Group();
   g.position.copy(p).addScaledVector(side, 0.5);
   g.rotation.y = Math.atan2(-side.x, -side.z);
-  const frame = toon({ map: Pix.plain(0x2e2823, 0.5) });
+  const frame = toon({ map: Pix.plain(0x1d2627, 0.5) });
   const back = new THREE.Mesh(new THREE.BoxGeometry(1.6, 2.2, 0.12), frame);
   back.position.y = 1.1;
   g.add(back);
   const suit = new THREE.Group();
   suit.position.set(0, 0, 0.32);
-  const plate = toon({ color: 0x2f6f74 });
+  const plate = toon({ color: 0x2a4844 });
   const brass = toon({ map: Pix.helmet() });
   const torso = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.75, 0.5), plate);
   torso.position.y = 1.35;
@@ -319,11 +319,11 @@ export function buildSuitRack(L: Level, c: number, r: number, p: THREE.Vector3):
   collar.position.y = 1.8;
   const helm = new THREE.Mesh(new THREE.IcosahedronGeometry(0.34, 1), brass);
   helm.position.y = 2.06;
-  const port = new THREE.Mesh(new THREE.CircleGeometry(0.2, 8), hdr(0x34b8c8, 1.0));
+  const port = new THREE.Mesh(new THREE.CircleGeometry(0.2, 8), hdr(0x4a6e70, 1.0));
   port.position.set(0, 2.06, 0.33);
   const legs = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.7, 0.4), plate);
   legs.position.y = 0.62;
-  const lights = hdr(0x7ef9e6, 1.6);
+  const lights = hdr(0x6e827e, 1.6);
   for (const x of [-0.25, 0.25]) {
     const l = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.06, 0.04), lights);
     l.position.set(x, 1.45, 0.26);
@@ -334,7 +334,7 @@ export function buildSuitRack(L: Level, c: number, r: number, p: THREE.Vector3):
   g.add(suit);
   L.group.add(g);
   L.collision.addBox(g.position.x, g.position.z, side.x !== 0 ? 0.8 : 1.7, side.x !== 0 ? 1.7 : 0.8);
-  L.addLight(g.position.clone().setY(1.6).addScaledVector(side, -1), 0x7ef9e6, 3, 4.5, { decay: 1.6 });
+  L.addLight(g.position.clone().setY(1.6).addScaledVector(side, -1), 0x6e827e, 3, 4.5, { decay: 1.6 });
   return { pos: p.clone(), object: suit };
 }
 
@@ -367,7 +367,7 @@ export function buildWallGrowth(L: Level, faces: { pos: THREE.Vector3; tan: THRE
     }
   }
   L.instancedM(new THREE.BoxGeometry(0.08, 1, 0.08), occluding(toon({ color: 0x2c5a3a })), tendrils);
-  L.instancedM(new THREE.OctahedronGeometry(0.08, 0), occluding(hdr(0xc77dff, 1.3)), buds);
+  L.instancedM(new THREE.OctahedronGeometry(0.08, 0), occluding(hdr(0x7a6a8e, 1.3)), buds);
 }
 
 export const BIO_COLORS = { vine: PAL.violet, moss: PAL.teal3 };

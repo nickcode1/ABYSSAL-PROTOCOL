@@ -1,64 +1,96 @@
 import * as THREE from 'three';
 
 /**
- * Deep-sea palette shared by every generated texture, so the whole game reads
- * as one cohesive retro image. Keep additions here, never inline hex in draws.
+ * Strict art-direction palette ("Abyssal Protocol" brief). Saturation stays low
+ * everywhere so practical lights and hazard indicators carry the contrast.
+ * Named anchors are the brief's exact hexes; the in-between ramp steps are
+ * interpolated from them so textures can still shade. Keep additions here,
+ * never inline hex in draws.
  */
+export const BRIEF = {
+  // Void & deep trench shadows
+  pitch: '#070B0E',
+  silt: '#0E171D',
+  midFog: '#17262E',
+  // Station architecture
+  bulkhead: '#283333',
+  deck: '#3A4443',
+  steelHi: '#566360',
+  rust: '#4E2A1E',
+  rustHi: '#6E3B26',
+  // Lighting & practical indicators
+  fluoro: '#B8D4CE',
+  tungsten: '#B87D3B',
+  lampCore: '#DCE8E2',
+  lampSpill: '#6E827E',
+  hazard: '#9E2A22',
+  phosphor: '#4E9A62',
+  // Worn gear
+  gear0: '#2E3532',
+  gear1: '#474B44',
+  gear2: '#6B6559',
+  // HUD
+  hudBorder: '#4A5755',
+} as const;
+
 export const PAL = {
-  void: '#050b14',
-  abyss: '#0a1626',
-  deep: '#10243a',
-  navy: '#173453',
-  ink: '#0b0f14',
-  black: '#18181b',
-  steel0: '#1b2430',
-  steel1: '#2a3646',
-  steel2: '#3d4b5e',
-  steel3: '#5a6b80',
-  steel4: '#8597ab',
-  steel5: '#c3d0dc',
-  white: '#f4f8fb',
-  teal0: '#0b3b45',
-  teal1: '#137a7f',
-  teal2: '#2ec4b6',
-  teal3: '#7ef9e6',
-  amber0: '#7a3d0a',
-  amber1: '#d97706',
-  amber2: '#f59e0b',
-  amber3: '#fcd34d',
-  rust0: '#4a2a1a',
-  rust1: '#8b4a2b',
-  red0: '#7a1a14',
-  red: '#e0453a',
-  violet0: '#4c1d95',
-  violet: '#a855f7',
-  green0: '#14532d',
-  green: '#4ade80',
-  // ---- weathered station metal (warm grey-brown, darkest → lightest) ----
-  metal0: '#0e0c0b',
-  metal1: '#1e1a17',
-  metal2: '#2e2823',
-  metal3: '#403830',
-  metal4: '#564b40',
-  metal5: '#706252',
-  metal6: '#8f7f6a',
-  rust2: '#b5652e',
-  rust3: '#d98a45',
-  brass0: '#3e2c14',
-  brass1: '#6e5126',
-  brass2: '#9c7a3e',
-  brass3: '#cdb06c',
-  crimson0: '#5e1a16',
-  crimson1: '#8e2a22',
-  crimson2: '#b8382c',
-  crimson3: '#df5a40',
-  crt0: '#06200f',
-  crt1: '#0f3a22',
-  crt2: '#2fbf71',
-  crt3: '#9dffb0',
-  sand0: '#1a2a2c',
-  sand1: '#2a3e3c',
-  sand2: '#3e5550',
+  void: BRIEF.pitch,
+  abyss: BRIEF.silt,
+  deep: BRIEF.midFog,
+  navy: '#1e2f36',
+  ink: BRIEF.pitch,
+  black: '#0c1012',
+  steel0: BRIEF.silt,
+  steel1: BRIEF.midFog,
+  steel2: BRIEF.bulkhead,
+  steel3: BRIEF.deck,
+  steel4: BRIEF.steelHi,
+  steel5: '#8e9c98',
+  white: BRIEF.lampCore,
+  teal0: '#10201f',
+  teal1: '#2a4844',
+  teal2: BRIEF.lampSpill,
+  teal3: BRIEF.fluoro,
+  amber0: '#3a2714',
+  amber1: '#7d5530',
+  amber2: BRIEF.tungsten,
+  amber3: '#d2a66a',
+  rust0: BRIEF.rust,
+  rust1: BRIEF.rustHi,
+  red0: '#4a1510',
+  red: BRIEF.hazard,
+  violet0: '#231c2c',
+  violet: '#5e5070',
+  green0: '#16301f',
+  green: BRIEF.phosphor,
+  // ---- corroded olive-slate station metal (darkest → lightest) ----
+  // These are surface albedos: plates average out at Deck Plating (#3A4443)
+  // and bulkheads at Olive-Slate (#283333) *before* the dim, sparse lighting,
+  // so on screen they land in the brief's shadow range rather than going black.
+  metal0: '#0b1013',
+  metal1: '#1a2224',
+  metal2: BRIEF.bulkhead,
+  metal3: BRIEF.deck,
+  metal4: '#4a5654',
+  metal5: BRIEF.steelHi,
+  metal6: '#6f7d79',
+  rust2: '#7f4a30',
+  rust3: '#93603e',
+  brass0: '#1f1a12',
+  brass1: '#3a3020',
+  brass2: '#5c4c32',
+  brass3: '#8a744c',
+  crimson0: '#3a1310',
+  crimson1: '#5e1d17',
+  crimson2: '#7e251e',
+  crimson3: BRIEF.hazard,
+  crt0: '#050d08',
+  crt1: '#0f2617',
+  crt2: BRIEF.phosphor,
+  crt3: '#8fc49c',
+  sand0: BRIEF.silt,
+  sand1: BRIEF.midFog,
+  sand2: BRIEF.bulkhead,
 } as const;
 
 export type Rgb = string;
@@ -126,7 +158,7 @@ export class PixelCanvas {
    */
   text(str: string, x: number, y: number, c: Rgb, size: number, align: CanvasTextAlign = 'left', bold = true): this {
     const tmp = new PixelCanvas(this.w, this.h);
-    tmp.ctx.font = `${bold ? 'bold ' : ''}${size}px "Pixelify Sans", ui-monospace, monospace`;
+    tmp.ctx.font = `${bold ? 'bold ' : ''}${size}px "Silkscreen", ui-monospace, monospace`;
     tmp.ctx.textAlign = align;
     tmp.ctx.textBaseline = 'alphabetic';
     tmp.ctx.fillStyle = '#fff';
@@ -299,7 +331,7 @@ function ramp(colors: readonly Rgb[], v: number, x: number, y: number, spread = 
 const METAL = [PAL.metal0, PAL.metal1, PAL.metal2, PAL.metal3, PAL.metal4, PAL.metal5, PAL.metal6] as const;
 const RUST_DULL = [PAL.metal2, PAL.rust0, PAL.rust0, PAL.rust1] as const;
 /** Floor grime: brown-black stains rather than red rust. */
-const GRIME = [PAL.metal1, '#2c2219', '#3b2c1f', '#4f3a27'] as const;
+const GRIME = [PAL.metal1, '#1a1b18', '#2a2119', '#3a281d'] as const;
 
 const cache = new Map<string, THREE.CanvasTexture>();
 function cached(key: string, make: () => THREE.CanvasTexture): THREE.CanvasTexture {
@@ -611,7 +643,7 @@ export const PixelTextureGenerator = {
       const r = seeded(40 + seed);
       const n = valueNoise(40 + seed);
       p.paint((x, y) => ramp([PAL.metal1, PAL.metal2, PAL.metal3], 0.5 + (fbm(n, x / 6, y / 6) - 0.5) * 0.7, x, y));
-      const cols = [PAL.red, PAL.amber2, PAL.green, PAL.teal2, '#3b82f6', PAL.amber3];
+      const cols = [PAL.red, PAL.amber2, PAL.green, PAL.teal2, PAL.steel4, PAL.amber3];
       for (let row = 0; row < 3; row++)
         for (let i = 0; i < 6; i++) {
           const x = 4 + i * 5;
@@ -684,7 +716,7 @@ export const PixelTextureGenerator = {
         const d = Math.hypot(x - 15.5, y - 15.5) / 16;
         const v = fbm(n, x / 4, y / 4) - d * 0.9;
         if (v < 0.05) return null;
-        return v > 0.3 ? (v > 0.4 ? '#c6ffe9' : '#7ef9e6') : v > 0.18 ? '#2ec4b6' : '#137a7f';
+        return v > 0.3 ? (v > 0.4 ? PAL.teal3 : '#8fb0a8') : v > 0.18 ? PAL.teal2 : PAL.teal1;
       });
       return p.texture();
     });
@@ -698,9 +730,9 @@ export const PixelTextureGenerator = {
       p.paint((x, y) => {
         const v = n((x / 32) * 2, (y / 32) * 2);
         const band = Math.sin((x + y * 0.6) * 0.45 + v * 5 + frame * 1.7) * (0.6 + v * 0.6);
-        if (band > 0.95) return '#7ef9e6';
-        if (band > 0.86) return '#2a9a94';
-        return ramp(['#04121a', '#082430', '#0d3442', '#13505c'], v, x, y);
+        if (band > 0.95) return '#8fb0a8';
+        if (band > 0.86) return '#3e6863';
+        return ramp([PAL.void, '#0b161b', '#0f2026', '#17303a'], v, x, y);
       });
       return p.texture();
     });
@@ -718,7 +750,7 @@ export const PixelTextureGenerator = {
         const y = Math.floor(r() * 30);
         p.rect(x, y, 2, 2, '#58786a').px(x, y, '#7a9a88').px(x + 1, y + 1, '#16201f');
       }
-      p.speckle('#2ec4b6', 2, r);
+      p.speckle(PAL.teal1, 2, r);
       return p.texture();
     });
   },
@@ -759,7 +791,7 @@ export const PixelTextureGenerator = {
     return cached('silt', () => {
       const p = new PixelCanvas(16);
       const r = seeded(9);
-      p.fill('#123540').speckle('#1a4652', 40, r).speckle('#0c2730', 40, r).speckle(PAL.teal1, 3, r);
+      p.fill('#141f24').speckle('#1b2a30', 40, r).speckle('#0c151a', 40, r).speckle(PAL.teal1, 3, r);
       return p.texture([90, 90]);
     });
   },
@@ -768,7 +800,7 @@ export const PixelTextureGenerator = {
     return cached('rock', () => {
       const p = new PixelCanvas(16);
       const r = seeded(21);
-      p.fill('#1f3b42').speckle('#2a4d55', 50, r).speckle('#13282e', 50, r).speckle(PAL.teal1, 2, r);
+      p.fill('#1d2a2e').speckle('#283538', 50, r).speckle('#111a1e', 50, r).speckle(PAL.teal1, 2, r);
       return p.texture();
     });
   },
@@ -822,10 +854,75 @@ export const PixelTextureGenerator = {
   /** Floor signage. Low-res so the lettering is chunky. */
   label(title: string, sub: string, color: Rgb): THREE.CanvasTexture {
     return cached(`label-${title}-${color}`, () => {
-      const p = new PixelCanvas(96, 30);
-      p.box(0, 0, 96, 30, color).box(2, 2, 92, 26, color);
-      p.text(title, 48, 16, color, 13, 'center');
-      p.text(sub, 48, 25, color, 7, 'center', false);
+      // Silkscreen is drawn on an 8 px grid, so title/sub sit at 16 px and 8 px exactly.
+      const p = new PixelCanvas(128, 40);
+      p.box(0, 0, 128, 40, color).box(2, 2, 124, 36, color);
+      p.text(title, 64, 21, color, 16, 'center', false);
+      p.text(sub, 64, 33, color, 8, 'center', false);
+      return p.texture();
+    });
+  },
+
+  /** Analogue depth gauge with a cracked face, needle pinned past 6,000 m. */
+  depthGauge(): THREE.CanvasTexture {
+    return cached('depth-gauge', () => {
+      const S = 48;
+      const p = new PixelCanvas(S);
+      p.fill(PAL.metal1);
+      p.disc(23.5, 21.5, 19, PAL.metal0).disc(23.5, 21.5, 18, PAL.metal5).disc(23.5, 21.5, 16, '#c9cfc2');
+      // Tick ring: green, amber, then a red crush band at the top end.
+      for (let i = 0; i <= 20; i++) {
+        const a = Math.PI * 0.8 + (i / 20) * Math.PI * 1.4;
+        const col = i > 16 ? PAL.red : i > 12 ? PAL.amber2 : PAL.metal2;
+        p.line(23.5 + Math.cos(a) * 13, 21.5 + Math.sin(a) * 13, 23.5 + Math.cos(a) * 15.5, 21.5 + Math.sin(a) * 15.5, col);
+      }
+      const na = Math.PI * 0.8 + (17.6 / 20) * Math.PI * 1.4;
+      p.line(23.5, 21.5, 23.5 + Math.cos(na) * 14, 21.5 + Math.sin(na) * 14, PAL.red);
+      p.disc(23.5, 21.5, 1.6, PAL.metal0);
+      p.text('6,120', 24, 32, PAL.metal0, 8, 'center', false);
+      p.text('M', 24, 39, PAL.metal2, 8, 'center', false);
+      // Cracked glass: a star of 1px fractures.
+      const cx = 31;
+      const cy = 14;
+      for (const [dx, dy] of [[-9, -6], [7, -8], [10, 4], [-6, 9], [2, 11], [-11, 1]] as const) p.line(cx, cy, cx + dx, cy + dy, '#f2f6ef');
+      p.px(cx, cy, PAL.white);
+      return p.texture();
+    });
+  },
+
+  /** Blast scorch: soot fanned out from a hot centre, alpha-cut at the edges. */
+  scorch(): THREE.CanvasTexture {
+    return cached('scorch', () => {
+      const S = 48;
+      const p = new PixelCanvas(S);
+      const n = valueNoise(71);
+      p.paint((x, y) => {
+        const dx = x - 23.5;
+        const dy = y - 23.5;
+        const d = Math.hypot(dx, dy) / 24;
+        const streak = Math.abs(Math.sin(Math.atan2(dy, dx) * 7)) * 0.25;
+        const v = 1 - d + (fbm(n, x / 5, y / 5) - 0.5) * 0.7 + streak - 0.25;
+        if (v < 0.12) return null;
+        return ramp(['#141210', '#0c0b0a', PAL.metal0, '#2a140c'], v, x, y);
+      });
+      return p.texture();
+    });
+  },
+
+  /** Breaker panel: a row of switches with the main breaker thrown and its cover blackened. */
+  breaker(tripped: boolean): THREE.CanvasTexture {
+    return cached(`breaker-${tripped}`, () => {
+      const S = 32;
+      const p = new PixelCanvas(S);
+      p.fill(PAL.metal3).bevel(0, 0, S, S, PAL.metal5, PAL.metal0).box(2, 2, 28, 28, PAL.metal1);
+      p.rect(4, 4, 24, 3, PAL.amber1).text('D4', 16, 13, PAL.metal0, 8, 'center', false);
+      for (let i = 0; i < 4; i++) {
+        const x = 5 + i * 6;
+        p.rect(x, 16, 4, 10, PAL.metal1);
+        const up = i === 3 ? !tripped : true;
+        p.rect(x + 1, up ? 17 : 21, 2, 4, i === 3 ? (tripped ? PAL.red : PAL.green) : PAL.metal5);
+      }
+      if (tripped) p.dither(14, 10, 18, 20, '#0c0b0a', 0.55).speckle(PAL.rust1, 6, seeded(4), 16, 12, 14, 16);
       return p.texture();
     });
   },

@@ -7,7 +7,7 @@ const cache = new Map<string, string>();
 export function portrait(id: CrewId | 'vance'): string {
   let url = cache.get(id);
   if (url) return url;
-  if (id === 'vance') url = Pix.portrait({ suit: 0xa8322a, accent: 0xc8932f, skin: 0, hair: 0 }, { helmet: true });
+  if (id === 'vance') url = Pix.portrait({ suit: 0x474b44, accent: 0x6b6559, skin: 0, hair: 0 }, { helmet: true });
   else {
     const c = CREW[id];
     url = Pix.portrait(c, {

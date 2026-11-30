@@ -101,7 +101,7 @@ function buildCoral(L: Level, cells: [number, number][]): void {
     const which = (i % 2) as 0 | 1;
     for (let k = 0; k < 3; k++) branch(new THREE.Vector3(p.x + (rnd() - 0.5) * 1.1, 0, p.z + (rnd() - 0.5) * 1.1), new THREE.Vector3((rnd() - 0.5) * 0.4, 1, (rnd() - 0.5) * 0.4), 0.7 + rnd() * 0.5, 3, which);
     L.collision.addCircle(p.x, p.z, 0.8);
-    L.addLight(new THREE.Vector3(p.x, 1.6, p.z), which ? 0xc77dff : 0x3ef0ff, 9, 8, { decay: 1.5, priority: 1 });
+    L.addLight(new THREE.Vector3(p.x, 1.6, p.z), which ? 0x7a6a8e : 0x8fb0a8, 9, 8, { decay: 1.5, priority: 1 });
   });
   const flat = (list: THREE.BufferGeometry[]) => mergeGeometries(list.map((x) => (x.index ? x.toNonIndexed() : x)));
   const cyan = hdr(0x06a8c8, 1.0);
@@ -171,7 +171,7 @@ function buildCatwalk(L: Level, cells: [number, number][]): void {
     }
     struts.push(new THREE.Matrix4().compose(new THREE.Vector3(p.x, -2.2, p.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, 0.5)), one));
   }
-  L.instancedM(new THREE.BoxGeometry(CELL, 0.08, 0.08), toon({ color: 0xd97706 }), rails);
-  L.instancedM(new THREE.BoxGeometry(0.1, 0.9, 0.1), toon({ color: 0x403830 }), posts, true);
-  L.instancedM(new THREE.BoxGeometry(0.16, 4.2, 0.16), toon({ color: 0x2e2823 }), struts);
+  L.instancedM(new THREE.BoxGeometry(CELL, 0.08, 0.08), toon({ color: 0x7d5530 }), rails);
+  L.instancedM(new THREE.BoxGeometry(0.1, 0.9, 0.1), toon({ color: 0x283333 }), posts, true);
+  L.instancedM(new THREE.BoxGeometry(0.16, 4.2, 0.16), toon({ color: 0x1d2627 }), struts);
 }

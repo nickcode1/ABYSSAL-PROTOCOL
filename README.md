@@ -1,7 +1,7 @@
 # Abyssal Protocol
 
 Top-down 2.5D mystery-adventure aboard **Station Erebus-9**, 6,000 m down in the Calypso Trench.
-The look is modern-retro pixel 3D: a low-res render, crisp nearest-neighbour textures, toon lighting, dithering and 10 FPS stepped animation.
+The look is a bleak, grounded, industrial pixel-3D diorama: a fixed low-res render, crisp nearest-neighbour textures, toon lighting, dithering and 10 FPS stepped animation (see [Art direction](#art-direction-abyssal-protocol)).
 The game uses vanilla Three.js, TypeScript and Vite. Audio and assets are procedural, so it makes no network calls at runtime and can be wrapped in Electron or Tauri.
 
 ## Run
@@ -19,7 +19,11 @@ npm run preview    # serve the production build
 |---|---|
 | `?seed=123` | Fixed run seed. Same saboteur and same world variation every time. |
 | `?debug` | Shows the hidden run state (saboteur, playstyle traits, trust) in the dossier and exposes `window.__game`. |
-| `?autostart` | Skips the title screen and intro. |
+| `?autostart` | Skips the title screen and intro (a new run still starts in the Docking Bay 04 prologue). |
+| `?skipprologue` | Starts in the Central Atrium with the scanner, as before the prologue existed. |
+| `?debug&at=prologue:14,4` | Debug only: puts the diver on a local cell of a chunk (`atrium`, `east`, `west`, `trench`, `south`, `north`, `prologue`). |
+| `?debug&flags=pro_scanner,pro_breaker` | Debug only: sets story flags before play (the world is rebuilt from them). |
+| `?debug&warp=3` | Debug only: simulates N seconds before the first frame, so lights and ambience have settled (handy for screenshots). |
 
 Saves are a single checkpoint slot in localStorage. **NEW DIVE** on the title screen wipes it.
 
@@ -31,12 +35,13 @@ Saves are a single checkpoint slot in localStorage. **NEW DIVE** on the title sc
 | Mouse | Aim the suit lamp and tools (scanner, welder, tether) independently of the body |
 | Hold Left Click | Use the equipped tool. Scanner: crew biometrics, hidden wiring, keypad residue, laser tripwires. Welder: feather the trigger and keep the heat needle in the green |
 | Click (Mag-Tether) | Fire the grapple at the ◎ plate you're aiming near: levers out of reach, security drones |
-| E | Interact / talk |
-| Space / Right Click | Dash (brief invulnerability) |
+| Right Click | Draw the Diagnostic Scanner (quick-switch) |
+| E | Interact / talk (the prompt appears bottom-centre when you're next to something) |
+| Space | Dash (brief invulnerability) |
 | F | Lamp on/off |
 | 1–3 / Wheel | Switch multi-tool module (1 Scanner, 2 Arc Welder, 3 Mag-Tether). The Hydro-Suit is passive |
 | Tab / M | Field dossier |
-| Esc | Pause and settings: resolution (Retro 360p / Crisp 540p / Native), dithering, CRT scanlines, shadows, FPS, volume |
+| Esc | Pause and settings: resolution (640×360 / 480×270 pixel grid), dithering, CRT scanlines, shadows, FPS, volume |
 
 ## Structure
 
@@ -46,9 +51,9 @@ src/
   state/      GameState (flags, notes, event-driven station stage), Chronicle (playstyle ledger), Settings
   data/       Crew definitions, dialogue trees, ASCII level maps   ← story content lives here
   world/      Station (all chunks in one space + shared collision + line of sight), Level builder (grid → instanced diorama),
-              build/ (per-wing builders: bio, dock, security, exterior trench), LightPool, particles
-  story/      Story (Atrium + East) and one module per wing (WestWing, SouthWing, NorthWing): interactables, weld points,
-              terminals, objectives and scripted beats. World state is always derived from flags
+              build/ (per-wing builders: bio, dock, security, exterior trench, prologue), LightPool, particles
+  story/      Story (Atrium + East) and one module per wing (Prologue, WestWing, SouthWing, NorthWing): interactables, weld
+              points, terminals, objectives and scripted beats. World state is always derived from flags
   entities/   Player, NPC, procedural character model
   systems/    Flashlight/scanner, hazards (vents, smokers, O₂), Flora (vines + spore pods), Tether, Security (cameras,
               tripwires, drone), welder, interaction targeting
@@ -62,6 +67,7 @@ src/
 
 | Wing | Theme | Gate | Traversal | Crew |
 |---|---|---|---|---|
+| Docking Bay 04 (upper ring, prologue) | prologue | — | linear: airlock → flooded catwalk → checkpoint → ladder down | — |
 | Central Atrium | station | — | hub | Thorne, Toby |
 | East · Geothermal Core | station | weld conduit E-2 | steam vents, arc gates, turbine bridge | Sato (Code Beta) |
 | West · Hydroponics & Bio-Lab | bio | W-1 intercom → decon | light-shy vines (lamp them), spore pods (burst when lit) | Rostova, Mercer (Code Gamma) |
@@ -71,41 +77,71 @@ src/
 
 Each wing has a `theme` in `maps.ts` that sets its wall/floor tint, lamp spacing, ambient light and special builders.
 
-## Art direction rules
+### Opening: Docking Bay 04
 
-The style target is the reference image: a dark, rusted deep-sea station in an isometric "HD pixel-art" look.
+A new run starts in an isolated, linear prologue on the upper docking ring, minutes after the blast (`story/Prologue.ts`, `world/build/prologue.ts`). There are no NPCs and no branches; every door except the one maintenance route is a sealed emergency bulkhead.
+
+1. **Wrecked airlock.** Lit only by a dying red beacon, emergency strobes and sparks from the severed skiff lock. Scorch on the inner frame shows the blast came from inside; a cracked gauge reads 6,120 m. Take the Diagnostic Scanner from the open emergency locker (MAINT-04 then opens).
+2. **Flooded observation catwalk.** Glass on one side, the trench beyond, water seeping through a hairline fracture, the hull groaning. Bulkhead D4-2 is dead: equip the scanner (`1` or right click), trace its feed behind the panels to a blown junction box, reset the breaker.
+3. **Security checkpoint.** A flickering CRT and a still-warm coffee. The terminal log shows a manual override (`USER: UNKNOWN_ADMIN`) fired the Bay 04 charge four minutes ago; a comms intercept has the Atrium survivors arguing over the escape sub's codes. Release the pressure interlock.
+4. **Descent.** Cycle the manual pressure wheel; the fade brings you down the access ladder into the Central Atrium.
+
+The prologue isn't joined to the station grid (it's the upper deck); the hatch is a scripted transition. Saves made before the prologue existed load straight into the Atrium.
+
+## Art direction: "Abyssal Protocol"
+
+Top-down isometric 2.5D pixel-3D diorama. Bleak, grounded, claustrophobic and utilitarian (S.T.A.L.K.E.R., Signalis, Crow Country): no vibrant sci-fi neon, glossy surfaces or cartoon proportions.
+
+**Palette** (`BRIEF` / `PAL` in `PixelTextureGenerator.ts`, `--*` variables in `styles.css`). Saturation stays low so light sources and warnings carry the contrast.
+
+| Role | Hex |
+|---|---|
+| Abyssal pitch black (unlit exterior, fog, background) | `#070B0E` |
+| Deep trench silt / cliff shadow | `#0E171D` |
+| Trench mid-fog | `#17262E` |
+| Corroded olive-slate bulkhead | `#283333` |
+| Damp concrete / deck plating | `#3A4443` |
+| Worn steel highlight / pipe trim | `#566360` |
+| Oxidised rust & grime | `#4E2A1E` / `#6E3B26` |
+| Cold fluorescent tube | `#B8D4CE` |
+| Dim cage lamp (tungsten) | `#B87D3B` |
+| Flashlight core / spill | `#DCE8E2` / `#6E827E` |
+| Emergency beacon / hazard red | `#9E2A22` |
+| CRT phosphor green | `#4E9A62` |
+| Worn gear (suits, canvas, rubber) | `#2E3532` `#474B44` `#6B6559` |
+
+The named hexes are the on-screen targets; texture ramps are albedos built around them (plates average `#3A4443`, bulkheads `#283333`) so they land there under the dim lighting. Crew wear scuffed, muted work suits; no clean primary colours.
+
+**Rendering**
+- Fixed low internal resolution (≈640×360, or ≈480×270), integer upscale with nearest filtering. The HUD is sized in game pixels (`--px`), so world, characters and HUD share one pixel density.
+- Chain: low-res render → restrained bloom → ACES → grade (low saturation, cool shadows, heavy vignette, black lifted to `#070B0E`) → Bayer dither and quantise → integer upscale.
+
+**Lighting**
+- Ambient (hemisphere) light is kept low, about 15% of a lamp-lit surface; most of every screen sits in deep shadow and the void outside the rooms.
+- Practical lights do the work: the narrow flashlight cone (`#DCE8E2` core, `#6E827E` beam haze), sparse wall fixtures alternating cold fluorescent tubes and tungsten cage lamps, flickering overhead cage lamps, CRT spill, red emergency beacons.
+- Every emitter registers a `LightSource`; a fixed `LightPool` of 12 real point lights follows the player.
+
+**Thalassophobic exterior.** Observation glass (`W` cells) looks onto `Level.buildTrenchView`: a broken rock shelf, sheer trench walls that dissolve into exactly the background black a few metres down, 1–2 px silt drifting on a stepped clock, and every so often a very large shape passing far below, within a few percent of the fog colour. Felt, not seen.
 
 **Camera**
 - The camera is isometric-style, looking in from the south-west with a 45° yaw and about a 46° pitch (`CameraRig.VIEW_YAW`). WASD moves relative to the screen.
 - Walls the camera looks at are full height (`WALL_HEIGHT` 2.5). Walls between the camera and a room are cut down to a low parapet (`Level.isFront`).
 - Tall walls dissolve in an ordered-dither hole wherever they hide the player (`occluding()` in `materials.ts`).
 
-**Palette**
-- Weathered warm metal (`PAL.metal0–6`) with grime, rust and brass.
-- Light comes from amber caged lamps, green CRT screens, and cyan bioluminescence in the glass observation domes.
-- The trench outside is pitch black.
-
-**Textures**
+**Textures and materials**
 - Every texture comes from `PixelTextureGenerator`. It is drawn in the shared `PAL` palette, using noise plus ordered-dither ramps, so shading looks hand-placed.
 - Textures are 64 px per cell for floors, walls and doors, sampled with `NearestFilter` and no mipmaps.
-
-**Lighting**
-- Lit surfaces use `toon()`, which is `MeshToonMaterial` with a 4-step ramp.
-- Bulbs, coral and screens use `hdr()` or `glow()`, which are unlit. HDR values above 1 feed the bloom pass.
-- Every light emitter registers a `LightSource`. A fixed `LightPool` of 12 real point lights follows the player, so dozens of lamps cost the same as 12.
-
-**Post-processing**
-- The chain is: low-res render → bloom → ACES → colour grade (teal shadows, amber highlights, vignette) → Bayer dither and quantise → integer upscale.
+- Lit surfaces use `toon()` (`MeshToonMaterial` with a 4-step ramp). Bulbs and screens use `hdr()` or `glow()`, which are unlit; HDR values above 1 feed the bloom pass.
 
 **Geometry and animation**
 - Geometry is boxes, low-segment cylinders and faceted polyhedra. There are no smooth capsules or plastic.
 - Props and characters animate on `stepped(t, fps)` (8–12 FPS). The camera and movement stay smooth.
 - Transparency is dithered (Bayer threshold or alpha-tested textures), never smooth alpha.
 
-**HUD**
-- Portrait, a heart icon with the integrity bar, and an icon slot row sit top-left.
-- A framed minimap sits top-right. It reveals each wing as you enter it.
-- Every widget uses the gunmetal bevel frame (`.hud-frame`).
+**UI and typography**
+- Fonts are un-aliased pixel faces only: **Silkscreen** for headers and sector codes (8 px grid), **VT323** for logs, dialogue and terminal readouts.
+- Flat, utilitarian frames: 1 game-pixel solid `#4A5755` borders over `rgba(10, 15, 18, 0.88)` panels. No rounded corners, drop shadows or metallic gradients.
+- A sparse HUD: portrait with compact SUIT / PRES (pressure, O₂) bars top-left with the objective log line beneath; a minimal wireframe sector map top-right (sections appear as you enter them); a bottom-centre `[E]` prompt only while you're next to something usable.
 
 ## Design principles
 
@@ -139,6 +175,7 @@ The style target is the reference image: a dark, rusted deep-sea station in an i
    - Two live sabotage events, staged by the saboteur physically walking to the site (crew or you can witness it): the CO₂ scrubber (cuts the charge; weld it) and the cradle clamps (hub → COLLAPSE IMMINENT; tether both releases). Each leaves forensics (keycard clearance + residue, a dropped personal item) and witness statements
    - Boarding: 6 seats for 7 humans. Board, restrain or leave each person; Bram and the Bathys case each cost a seat; crew who trust you volunteer to stay; you can stay at the manual release yourself; naming the saboteur is optional
    - Endings composed from the outcome (The Long Ascent, Left in the Dark, Chain of Custody, Six Kilometres Up, Lost Contact, Mutiny, The Last Light), plus Bathys, Bram, every abandoned or volunteering crew member, a per-crew epilogue driven by trust, and your Chronicle archetype
+6. ✅ **Art direction + opening** — "Abyssal Protocol" palette, lighting and HUD pass (see Art direction), and the Docking Bay 04 prologue replacing the open Atrium start
 
 ## Desktop build (later)
 

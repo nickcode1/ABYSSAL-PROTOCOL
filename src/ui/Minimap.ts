@@ -5,34 +5,36 @@ import { $ } from './dom';
 
 /** Game pixels per map cell, and the visible window size (game pixels). */
 const PX = 3;
-const VIEW_W = 120;
-const VIEW_H = 70;
+const VIEW_W = 104;
+const VIEW_H = 60;
 
+/** Minimal wireframe palette (art-direction brief): dark fills, 1 px outlines, practical-light accents. */
 const COL = {
-  bg: '#07101a',
-  floor: '#3c5874',
-  floorHi: '#4b6b8a',
-  wall: '#7f9db6',
-  window: '#5fd2e6',
-  pit: '#4a1e10',
-  lockedDoor: '#e0453a',
-  openDoor: '#4ade80',
-  player: '#ffb347',
-  playerCore: '#ffffff',
-  crew: '#7ef9e6',
-  water: '#1d5a78',
-  pool: '#0c2c44',
-  vine: '#7b3fa8',
-  seabed: '#24403c',
-  seabedHi: '#2c4a44',
-  rock: '#13201f',
-  coral: '#3ef0ff',
-  camera: '#ff3b2a',
+  bg: '#070B0E',
+  floor: '#0E171D',
+  floorHi: '#0E171D',
+  wall: '#566360',
+  window: '#6E827E',
+  pit: '#4E2A1E',
+  lockedDoor: '#9E2A22',
+  openDoor: '#4E9A62',
+  player: '#B87D3B',
+  playerCore: '#DCE8E2',
+  crew: '#B8D4CE',
+  water: '#17262E',
+  pool: '#0E171D',
+  vine: '#5e5070',
+  seabed: '#0b1317',
+  seabedHi: '#0b1317',
+  rock: '#283333',
+  coral: '#3A4443',
+  camera: '#9E2A22',
 };
 
 /**
- * Corner minimap drawn from the station's ASCII grids. Wings appear once
- * you've set foot in them; doors show red while sealed and green once open.
+ * Corner minimap drawn from the station's ASCII grids as a minimal wireframe:
+ * rooms are near-black fills traced by 1 px outlines. Wings appear once you've
+ * set foot in them; doors show red while sealed and green once open.
  * Rendered at game-pixel resolution and upscaled with the rest of the HUD.
  */
 export class Minimap {
@@ -40,7 +42,8 @@ export class Minimap {
   private ctx: CanvasRenderingContext2D;
   private base = document.createElement('canvas');
   private bctx: CanvasRenderingContext2D;
-  private explored = new Set<ChunkId>(['atrium']);
+  /** Sections appear as you enter them (the run starts in Docking Bay 04). */
+  private explored = new Set<ChunkId>();
   private minC = 0;
   private minR = 0;
   private dirty = true;
@@ -97,19 +100,39 @@ export class Minimap {
           else if (ch === '@') col = COL.camera;
           else if (!l.isSolid(c, r)) col = (c + r) % 2 ? COL.floor : COL.floorHi;
           else if (ch === '~' || ch === '_') col = COL.pit;
-          else if (ch === 'W' || ch === '"') col = COL.window;
+          else if (ch === '"') col = COL.window;
           else if (DOOR_CHARS.has(ch)) col = COL.lockedDoor;
           else if (ch === 'G') col = COL.wall;
-          else {
-            // only draw walls that border something walkable (clean outlines)
-            let edge = false;
-            for (let dr = -1; dr <= 1 && !edge; dr++) for (let dc = -1; dc <= 1 && !edge; dc++) if (l.cell(c + dc, r + dr) !== ' ' && !l.isSolid(c + dc, r + dr)) edge = true;
-            if (edge) col = COL.wall;
-          }
+          // Walls and windows aren't filled: they become 1 px outlines below.
           if (!col) continue;
           g.fillStyle = col;
           g.fillRect(x, y, PX, PX);
         }
+      // Wireframe pass: trace every walkable cell's edge against wall, window or void.
+      if (l.theme !== 'exterior') {
+        for (let r = 0; r < l.rows; r++)
+          for (let c = 0; c < l.cols; c++) {
+            const ch = l.cell(c, r);
+            if (ch === ' ' || (l.isSolid(c, r) && !DOOR_CHARS.has(ch) && ch !== '%' && ch !== 's' && ch !== 'h' && ch !== '&' && ch !== '/' && ch !== '~' && ch !== '_')) continue;
+            const x = (c + l.offC - this.minC) * PX;
+            const y = (r + l.offR - this.minR) * PX;
+            for (const [dc, dr] of [
+              [1, 0],
+              [-1, 0],
+              [0, 1],
+              [0, -1],
+            ] as const) {
+              const nb = l.cell(c + dc, r + dr);
+              const wall = nb === ' ' || nb === '#' || nb === 'W' || nb === 'H' || nb === '@';
+              if (!wall) continue;
+              g.fillStyle = nb === 'W' ? COL.window : COL.wall;
+              if (dc === 1) g.fillRect(x + PX - 1, y, 1, PX);
+              else if (dc === -1) g.fillRect(x, y, 1, PX);
+              else if (dr === 1) g.fillRect(x, y + PX - 1, PX, 1);
+              else g.fillRect(x, y, PX, 1);
+            }
+          }
+      }
       for (const d of l.doors) {
         if (d.open < 1) continue;
         g.fillStyle = COL.openDoor;

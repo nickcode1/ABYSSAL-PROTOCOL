@@ -40,21 +40,21 @@ const SURFACE = { shallow: [0.34, 0.34, -0.05], deep: [2.05, 0.34, -0.05] };
 function waterMaterial(alpha: number): THREE.ShaderMaterial {
   const frames = [Pix.water(0), Pix.water(1)];
   const mat = new THREE.ShaderMaterial({
-    uniforms: { uMap: { value: frames[0] }, uAlpha: { value: alpha }, uTime: { value: 0 } },
+    uniforms: { uMap: { value: frames[0] }, uAlpha: { value: alpha }, uTime: { value: 0 }, uGain: { value: 1 } },
     vertexShader: /* glsl */ `varying vec3 vW; varying vec3 vN;
       void main(){ vec4 w = modelMatrix * vec4(position, 1.0);
         #ifdef USE_INSTANCING
           w = modelMatrix * instanceMatrix * vec4(position, 1.0);
         #endif
         vW = w.xyz; vN = normal; gl_Position = projectionMatrix * viewMatrix * w; }`,
-    fragmentShader: /* glsl */ `uniform sampler2D uMap; uniform float uAlpha; varying vec3 vW; varying vec3 vN; ${BAYER_GLSL}
+    fragmentShader: /* glsl */ `uniform sampler2D uMap; uniform float uAlpha; uniform float uGain; varying vec3 vW; varying vec3 vN; ${BAYER_GLSL}
       void main(){
         float top = step(0.5, vN.y);
         vec2 uv = top > 0.5 ? vW.xz / 4.0 : vec2(vW.x + vW.z, vW.y) / 4.0;
         vec3 c = texture2D(uMap, uv).rgb;
         float a = top > 0.5 ? uAlpha : uAlpha * 0.75;
         if (a < bayer4(gl_FragCoord.xy)) discard;
-        gl_FragColor = vec4(c * (top > 0.5 ? 1.35 : 0.9), 1.0);
+        gl_FragColor = vec4(c * (top > 0.5 ? 1.35 : 0.9) * uGain, 1.0);
       }`,
   });
   mat.userData.frames = frames;
@@ -139,7 +139,7 @@ export function buildTetherRig(L: Level, c: number, r: number, p: THREE.Vector3)
   g.rotation.y = Math.atan2(-side.x, -side.z);
   const board = new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.5, 0.12), toon({ map: Pix.hazardPaint() }));
   board.position.y = 1.2;
-  const bench = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.7, 0.8), toon({ map: Pix.plain(0x403830, 0.5) }));
+  const bench = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.7, 0.8), toon({ map: Pix.plain(0x283333, 0.5) }));
   bench.position.set(0, 0.35, 0.32);
   bench.castShadow = true;
   g.add(board, bench);
@@ -147,15 +147,15 @@ export function buildTetherRig(L: Level, c: number, r: number, p: THREE.Vector3)
   tool.position.set(0, 1.1, 0.3);
   const brass = toon({ map: Pix.helmet() });
   const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.16, 0.8, 6).rotateZ(Math.PI / 2), brass);
-  const coil = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.07, 4, 10), toon({ color: 0x2e2823 }));
+  const coil = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.07, 4, 10), toon({ color: 0x1d2627 }));
   coil.position.x = -0.25;
-  const head = new THREE.Mesh(new THREE.OctahedronGeometry(0.15, 0), hdr(0x4ff6ff, 1.6));
+  const head = new THREE.Mesh(new THREE.OctahedronGeometry(0.15, 0), hdr(0x6e827e, 1.6));
   head.position.x = 0.48;
   tool.add(barrel, coil, head);
   g.add(tool);
   L.group.add(g);
   L.collision.addBox(g.position.x + side.x * 0.1, g.position.z + side.z * 0.1, side.x !== 0 ? 1.0 : 1.9, side.x !== 0 ? 1.9 : 1.0);
-  L.addLight(g.position.clone().setY(1.5).addScaledVector(side, -1.1), 0x4ff6ff, 3, 4.5, { decay: 1.6 });
+  L.addLight(g.position.clone().setY(1.5).addScaledVector(side, -1.1), 0x6e827e, 3, 4.5, { decay: 1.6 });
   L.onUpdate((t) => (head.visible = Math.floor(stepped(t, 3) * 3) % 3 !== 0));
   return { pos: p.clone(), object: tool };
 }
@@ -165,16 +165,16 @@ export function buildLever(L: Level, p: THREE.Vector3): LeverRef {
   const g = new THREE.Group();
   g.position.copy(p);
   const paint = toon({ map: Pix.hazardPaint() });
-  const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.7, 3.0, 0.7), toon({ map: Pix.plain(0x403830, 0.5) }));
+  const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.7, 3.0, 0.7), toon({ map: Pix.plain(0x283333, 0.5) }));
   pillar.position.y = -1.2;
   const deck = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.2, 1.5), paint);
   deck.position.y = 0.4;
   deck.castShadow = deck.receiveShadow = true;
-  const housing = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.8, 0.5), toon({ map: Pix.plain(0x564b40, 0.5) }));
+  const housing = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.8, 0.5), toon({ map: Pix.plain(0x3a4443, 0.5) }));
   housing.position.y = 0.9;
   const arm = new THREE.Group();
   arm.position.set(0, 1.1, 0.26);
-  const rod = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.9, 0.1), toon({ color: 0x8f7f6a }));
+  const rod = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.9, 0.1), toon({ color: 0x566360 }));
   rod.position.y = 0.45;
   const plateMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.1, 6).rotateX(Math.PI / 2), toon({ map: Pix.hazardPaint() }));
   plateMesh.position.y = 0.92;
@@ -185,13 +185,13 @@ export function buildLever(L: Level, p: THREE.Vector3): LeverRef {
   bulb.position.set(0, 1.36, 0);
   g.add(pillar, deck, housing, arm, bulb);
   L.group.add(g);
-  const src = L.addLight(new THREE.Vector3(p.x, 1.6, p.z + 0.6), 0xff4a3a, 4, 6, { decay: 1.6, priority: 1 });
+  const src = L.addLight(new THREE.Vector3(p.x, 1.6, p.z + 0.6), 0xb0302a, 4, 6, { decay: 1.6, priority: 1 });
   const ref: LeverRef = { pos: p.clone(), plate: new THREE.Vector3(p.x, 2.0, p.z + 0.3), arm, lamp, pulled: false };
   L.onUpdate((t) => {
     if (ref.pulled) {
       arm.rotation.x = Math.max(0.6, arm.rotation.x);
       lamp.color.set(PAL.green).multiplyScalar(2.2);
-      src.color.set(0x4ade80);
+      src.color.set(0x4e9a62);
     } else {
       const on = Math.floor(stepped(t, 4) * 4) % 2 === 0;
       lamp.color.set(on ? PAL.red : PAL.red0).multiplyScalar(2.2);
@@ -215,7 +215,7 @@ export function buildSub(L: Level, p: THREE.Vector3): SubRef {
   const g = new THREE.Group();
   g.position.set(p.x, -0.35, p.z);
   const hull = toon({ map: Pix.subHull() });
-  const dark = toon({ map: Pix.plain(0x2e2823, 0.5) });
+  const dark = toon({ map: Pix.plain(0x1d2627, 0.5) });
   const body = new THREE.Mesh(facet(new THREE.CylinderGeometry(2.1, 2.1, 8.4, 8).rotateZ(Math.PI / 2)), hull);
   body.position.y = 0.9;
   body.castShadow = true;
@@ -228,7 +228,7 @@ export function buildSub(L: Level, p: THREE.Vector3): SubRef {
   tower.castShadow = true;
   const hatch = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 0.16, 8), dark);
   hatch.position.set(0.6, 4.18, 0);
-  const lights = hdr(0x7ef9e6, 1.6);
+  const lights = hdr(0x6e827e, 1.6);
   const ports: THREE.Mesh[] = [];
   for (const x of [-2.4, -0.8, 0.8, 2.4]) {
     const port = new THREE.Mesh(new THREE.CircleGeometry(0.34, 8), lights);
@@ -238,7 +238,7 @@ export function buildSub(L: Level, p: THREE.Vector3): SubRef {
     ports.push(port);
     g.add(port, ring);
   }
-  const visor = new THREE.Mesh(new THREE.SphereGeometry(1.2, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2).rotateZ(-Math.PI / 2), hdr(0x34b8c8, 1.0));
+  const visor = new THREE.Mesh(new THREE.SphereGeometry(1.2, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2).rotateZ(-Math.PI / 2), hdr(0x4a6e70, 1.0));
   visor.position.set(5.4, 1.2, 0);
   visor.scale.set(0.6, 0.8, 0.8);
   const fin = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.6, 0.14), dark);
@@ -263,8 +263,8 @@ export function buildSub(L: Level, p: THREE.Vector3): SubRef {
     L.group.add(beam);
   }
   L.group.add(g);
-  L.addLight(new THREE.Vector3(p.x + 5, 2, p.z + 2.5), 0x7ef9e6, 8, 10, { decay: 1.5, priority: 2 });
-  L.addLight(new THREE.Vector3(p.x + 0.6, 5.2, p.z), 0xffb45a, 6, 8, { decay: 1.6, priority: 1, flicker: 5.3 });
+  L.addLight(new THREE.Vector3(p.x + 5, 2, p.z + 2.5), 0x6e827e, 8, 10, { decay: 1.5, priority: 2 });
+  L.addLight(new THREE.Vector3(p.x + 0.6, 5.2, p.z), 0xb87d3b, 6, 8, { decay: 1.6, priority: 1, flicker: 5.3 });
   L.onUpdate((t) => {
     const st = stepped(t, 6);
     g.position.y = -0.35 + (Math.floor(st * 1.2) % 2) * 0.05;

@@ -39,10 +39,10 @@ export class Tether {
   onMiss?: () => void;
 
   constructor(scene: THREE.Scene) {
-    this.head = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), hdr(0x4ff6ff, 2.2));
-    this.cable = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 1).translate(0, 0, 0.5), toon({ color: 0xcdb06c, emissive: 0x3a2a10 }));
+    this.head = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), hdr(0x6e827e, 2.2));
+    this.cable = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 1).translate(0, 0, 0.5), toon({ color: 0x8a744c, emissive: 0x3a2a10 }));
     this.head.visible = this.cable.visible = false;
-    this.sparks = new BurstParticles(80, new THREE.Color(0x7ef9e6), 0.14, 0.5, -6);
+    this.sparks = new BurstParticles(80, new THREE.Color(0xb8d4ce), 0.14, 0.5, -6);
     scene.add(this.head, this.cable, this.sparks.points);
   }
 

@@ -7,7 +7,8 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { BAYER_GLSL } from '../graphics/materials';
 import type { Settings } from '../state/Settings';
 
-const TARGET_HEIGHT = { retro: 360, crisp: 540 } as const;
+/** Fixed internal pixel grids (game pixels tall). Width follows the window so nothing is stretched. */
+const TARGET_HEIGHT = { retro: 360, deep: 270 } as const;
 
 /**
  * Retro post pass: ordered 4×4 Bayer dither + per-channel quantisation, applied
@@ -33,9 +34,11 @@ const RetroShader = {
 };
 
 /**
- * Colour grade in display space: split-tone (teal shadows, amber highlights),
- * a touch of contrast and saturation, and a heavy vignette that sinks the
- * screen edges into the abyss.
+ * Colour grade in display space. Pulls saturation down so practical lights
+ * and hazard reds carry the colour, cools the shadows slightly, sinks the
+ * screen edges with a heavy vignette, and lifts true black to the palette's
+ * Abyssal Pitch Black (#070B0E) so shadow reads as deep water, not a void in
+ * the monitor.
  */
 const GradeShader = {
   name: 'GradeShader',
@@ -49,14 +52,17 @@ const GradeShader = {
     void main(){
       vec3 c = texture2D(tDiffuse, vUv).rgb;
       float l = dot(c, vec3(0.299, 0.587, 0.114));
-      vec3 shadowTint = vec3(0.86, 0.98, 1.10);
-      vec3 lightTint = vec3(1.04, 1.0, 0.93);
+      vec3 shadowTint = vec3(0.9, 1.0, 1.06);
+      vec3 lightTint = vec3(1.02, 1.0, 0.97);
       c *= mix(shadowTint, lightTint, smoothstep(0.08, 0.6, l));
-      c = mix(vec3(l), c, 1.0);
-      c = (c - 0.5) * 1.08 + 0.5;
+      // Low saturation everywhere; only strong light keeps its colour.
+      c = mix(vec3(l), c, mix(0.62, 0.9, smoothstep(0.35, 0.85, l)));
+      c = (c - 0.5) * 1.1 + 0.5;
       vec2 p = (vUv - 0.5) * vec2(uAspect, 1.0);
-      float v = smoothstep(1.05, 0.38, length(p * vec2(0.82, 1.0)));
-      c *= mix(0.18, 1.0, v);
+      float v = smoothstep(1.05, 0.34, length(p * vec2(0.82, 1.0)));
+      c *= mix(0.1, 1.0, v);
+      vec3 pitch = vec3(0.027, 0.043, 0.055);
+      c = pitch + max(c, 0.0) * (1.0 - pitch);
       gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
     }`,
 };
@@ -73,7 +79,7 @@ export class Renderer {
   private gradePass!: ShaderPass;
   private bloomPass!: UnrealBloomPass;
   private settings: Settings;
-  /** Screen pixels per game pixel (1 in native mode). */
+  /** Screen pixels per game pixel (always a whole number). */
   scale = 1;
   readonly internal = { w: 1, h: 1 };
   onResize?: (internalW: number, internalH: number, scale: number) => void;
@@ -89,7 +95,7 @@ export class Renderer {
     this.gl = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
     this.gl.outputColorSpace = THREE.SRGBColorSpace;
     this.gl.toneMapping = THREE.ACESFilmicToneMapping;
-    this.gl.toneMappingExposure = 1.15;
+    this.gl.toneMappingExposure = 1.1;
     // Basic (unfiltered) shadow maps give hard, pixel-edged shadows.
     this.gl.shadowMap.type = THREE.BasicShadowMap;
     this.gl.domElement.classList.add('game-canvas');
@@ -109,7 +115,8 @@ export class Renderer {
     this.composer = new EffectComposer(this.gl, target);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     // Bloom runs on the low-res HDR buffer, so halos come out chunky and then get dithered.
-    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.65, 0.4, 0.95);
+    // Kept low: practical lights should glow, not turn into glossy neon.
+    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.32, 0.3, 0.97);
     this.composer.addPass(this.bloomPass);
     this.composer.addPass(new OutputPass());
     this.gradePass = new ShaderPass(GradeShader);
@@ -124,8 +131,7 @@ export class Renderer {
     this.gl.shadowMap.enabled = settings.shadows;
     this.retroPass.enabled = settings.dither;
     this.bloomPass.enabled = settings.bloom;
-    // Native res gets a gentler quantisation so it doesn't look broken.
-    this.retroPass.uniforms.uLevels.value = settings.resolution === 'native' ? 24 : 14;
+    this.retroPass.uniforms.uLevels.value = 14;
     document.body.classList.toggle('scanlines', settings.scanlines);
     if (shadowsChanged) {
       this.scene.traverse((o) => {
@@ -140,28 +146,15 @@ export class Renderer {
     const w = window.innerWidth;
     const h = window.innerHeight;
     const canvas = this.gl.domElement;
-    let iw: number;
-    let ih: number;
-    if (this.settings.resolution === 'native') {
-      const pr = Math.min(window.devicePixelRatio, 1.5);
-      this.scale = 1;
-      iw = Math.round(w * pr);
-      ih = Math.round(h * pr);
-      this.gl.setPixelRatio(pr);
-      this.gl.setSize(w, h);
-      this.composer.setPixelRatio(pr);
-      this.composer.setSize(w, h);
-    } else {
-      this.scale = Math.max(1, Math.round(h / TARGET_HEIGHT[this.settings.resolution]));
-      iw = Math.ceil(w / this.scale);
-      ih = Math.ceil(h / this.scale);
-      this.gl.setPixelRatio(1);
-      this.gl.setSize(iw, ih, false);
-      canvas.style.width = `${iw * this.scale}px`;
-      canvas.style.height = `${ih * this.scale}px`;
-      this.composer.setPixelRatio(1);
-      this.composer.setSize(iw, ih);
-    }
+    this.scale = Math.max(1, Math.round(h / TARGET_HEIGHT[this.settings.resolution]));
+    const iw = Math.ceil(w / this.scale);
+    const ih = Math.ceil(h / this.scale);
+    this.gl.setPixelRatio(1);
+    this.gl.setSize(iw, ih, false);
+    canvas.style.width = `${iw * this.scale}px`;
+    canvas.style.height = `${ih * this.scale}px`;
+    this.composer.setPixelRatio(1);
+    this.composer.setSize(iw, ih);
     this.internal.w = iw;
     this.internal.h = ih;
     this.camera.aspect = iw / ih;

@@ -11,7 +11,8 @@ const DASH_COOLDOWN = 0.75;
 
 /** Vance — salvage contractor in a pressure suit. */
 export class Player {
-  readonly model = new CharacterModel({ suit: 0x9a2218, accent: 0x6e5126, skin: 0, hair: 0, diver: true, height: 1.02 });
+  // Scuffed canvas-and-rubber dive suit (#474B44), worn trim (#6B6559).
+  readonly model = new CharacterModel({ suit: 0x474b44, accent: 0x6b6559, skin: 0, hair: 0, diver: true, height: 1.02 });
   readonly position: THREE.Vector3;
   readonly velocity = new THREE.Vector3();
   readonly radius = 0.42;
@@ -66,7 +67,7 @@ export class Player {
     else if (!aimPoint) this.aimDir.copy(this.lookDir);
 
     this.dashCooldown = Math.max(0, this.dashCooldown - dt);
-    if (input && this.dashCooldown <= 0 && (input.wasPressed('Space') || input.mousePressed(2))) {
+    if (input && this.dashCooldown <= 0 && input.wasPressed('Space')) {
       if (axis.lengthSq() > 0) this.dashDir.set(axis.x, 0, axis.y).normalize();
       else this.dashDir.copy(this.lookDir);
       this.dashTimer = DASH_TIME;

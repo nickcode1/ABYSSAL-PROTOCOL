@@ -1,26 +1,30 @@
 /* ==========================================================================
-   ABYSSAL PROTOCOL — retro pixel UI
-   2px pixel borders, hard drop shadows, bundled bitmap-style fonts,
-   deep-sea palette (matches src/graphics/PixelTextureGenerator PAL).
+   ABYSSAL PROTOCOL — utilitarian pixel UI
+   Flat 1 px (game-pixel) borders over dark slate panels; no rounded corners,
+   drop shadows or metallic gradients. Silkscreen for headers and sector
+   codes, VT323 for logs, dialogue and terminal readouts, both un-aliased.
+   Palette matches BRIEF / PAL in src/graphics/PixelTextureGenerator.
    ========================================================================== */
 :root {
-  --void: #050b14;
-  --abyss: #0a1626;
-  --deep: #10243a;
-  --navy: #173453;
-  --ink: #e6f6f8;
-  --dim: #8597ab;
-  --steel: #3d4b5e;
-  --teal: #2ec4b6;
-  --teal-hi: #7ef9e6;
-  --teal-lo: #137a7f;
-  --amber: #f59e0b;
-  --amber-hi: #fcd34d;
-  --amber-lo: #d97706;
-  --red: #e0453a;
-  --panel: rgba(5, 11, 20, 0.88);
+  --void: #070b0e;
+  --abyss: #0e171d;
+  --deep: #17262e;
+  --navy: #283333;
+  --ink: #dce8e2;
+  --dim: #6e827e;
+  --steel: #3a4443;
+  --teal: #b8d4ce;
+  --teal-hi: #dce8e2;
+  --teal-lo: #566360;
+  --amber: #b87d3b;
+  --amber-hi: #d2a66a;
+  --amber-lo: #7d5530;
+  --red: #9e2a22;
+  --green: #4e9a62;
+  --border: #4a5755;
+  --panel: rgba(10, 15, 18, 0.88);
   --px: 3px; /* screen pixels per game pixel, set by the renderer */
-  --pixel: 'Pixelify Sans', ui-monospace, monospace;
+  --pixel: 'Silkscreen', ui-monospace, monospace;
   --term: 'VT323', ui-monospace, monospace;
   --cursor: none;
   --cursor-scan: none;
@@ -36,8 +40,8 @@ body {
   overflow: hidden;
   background: var(--void);
   color: var(--ink);
-  font-family: var(--pixel);
-  font-size: 16px;
+  font-family: var(--term);
+  font-size: 20px;
   user-select: none;
   -webkit-user-select: none;
   -webkit-font-smoothing: none;
@@ -1523,4 +1527,401 @@ kbd {
   font: 17px var(--term);
   color: var(--dim);
   margin-bottom: 22px;
+}
+
+/* ==========================================================================
+   ART DIRECTION PASS
+   Flat, utilitarian frames: 1 game-pixel solid borders (#4A5755) over dark
+   slate panels, no rounded corners, drop shadows or metallic gradients.
+   HUD sizes are multiples of --px (one game pixel), so the HUD shares the
+   world's pixel density. Silkscreen sits on its 8 px grid; VT323 for text.
+   Overrides the older bevelled rules above.
+   ========================================================================== */
+.panel,
+.slot,
+.toast,
+#dialogue,
+.menu-card,
+.btn,
+.hud-frame,
+.crt,
+.dossier-inner,
+#banner,
+.relay-card,
+.kp-card,
+.kp-key,
+.board-inner,
+.ending-inner,
+.crew-card,
+.note,
+.stmt,
+.wl,
+#prompt,
+#stage-bar i,
+.relay-tile,
+.bbtn,
+.accuse,
+#hint,
+#objective,
+#station,
+#map-area,
+#area,
+#dossier-new,
+.slot-i .key {
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+}
+.wl.bark::after {
+  box-shadow: none;
+}
+.hud-frame,
+.panel,
+.toast,
+#dialogue,
+.menu-card,
+.crt,
+.dossier-inner,
+#banner,
+.relay-card,
+.kp-card,
+.board-inner,
+#prompt {
+  border: var(--px) solid var(--border) !important;
+  background-color: var(--panel) !important;
+  background-image: none !important;
+}
+
+/* Headers & sector codes: Silkscreen, 8 game-px. */
+.kicker,
+h2,
+h3,
+#area,
+#banner-name,
+#dlg-name,
+.eyebrow,
+#map-area,
+#station,
+#stage-label,
+.slot-i .key,
+.vtag,
+#saving,
+#fade-text,
+.crt-head,
+kbd {
+  font-family: var(--pixel) !important;
+  font-weight: 400 !important;
+  letter-spacing: 0 !important;
+}
+.kicker {
+  font-size: calc(var(--px) * 8);
+  line-height: 1;
+}
+
+.btn {
+  font: calc(var(--px) * 8) / 1 var(--pixel);
+  letter-spacing: 0;
+  color: var(--ink);
+  background: var(--panel);
+  border: var(--px) solid var(--border);
+  padding: calc(var(--px) * 3) calc(var(--px) * 5);
+}
+.btn:hover {
+  background: var(--steel);
+  color: var(--ink);
+}
+.btn.primary {
+  background: var(--panel);
+  color: var(--amber-hi);
+  border-color: var(--amber);
+}
+.btn.primary:hover {
+  background: var(--amber-lo);
+  color: var(--ink);
+}
+
+/* ---- HUD: portrait + suit/pressure bars top-left ---- */
+#vitals {
+  top: calc(var(--px) * 6);
+  left: calc(var(--px) * 6);
+  gap: calc(var(--px) * 3);
+}
+#portrait-frame {
+  width: auto;
+  height: auto;
+  padding: 0;
+}
+#portrait-frame img {
+  width: calc(var(--px) * 32);
+  height: calc(var(--px) * 32);
+}
+#vitals-col,
+.vrow {
+  gap: calc(var(--px) * 2);
+}
+.vtag {
+  width: calc(var(--px) * 26);
+  font-size: calc(var(--px) * 8);
+  line-height: 1;
+  color: var(--dim);
+}
+.vbar {
+  width: calc(var(--px) * 72);
+  height: calc(var(--px) * 6);
+  padding: var(--px);
+}
+.vbar i {
+  background: var(--red);
+  transition: width 0.2s steps(6);
+}
+.vbar.o2 i {
+  background: var(--dim);
+}
+#v-o2.low .vbar i {
+  background: var(--teal);
+  animation: blink 0.5s steps(1) infinite;
+}
+#slots,
+#tool-slots {
+  gap: calc(var(--px) * 2);
+}
+.slot-i {
+  width: calc(var(--px) * 18);
+  height: calc(var(--px) * 18);
+}
+.slot-i img {
+  width: calc(var(--px) * 16);
+  height: calc(var(--px) * 16);
+}
+.slot-i .key {
+  bottom: calc(var(--px) * -10);
+  font-size: calc(var(--px) * 8);
+  line-height: 1;
+}
+.slot-i.active {
+  border-color: var(--amber) !important;
+}
+#lamp-slot.off {
+  border-color: var(--red) !important;
+}
+#dossier-chip.ping {
+  border-color: var(--amber) !important;
+}
+#dossier-new {
+  left: calc(var(--px) * 21);
+  top: calc(var(--px) * 4);
+  font-size: calc(var(--px) * 9);
+}
+
+/* Objective: a compact log line under the vitals. */
+#objective {
+  top: calc(var(--px) * 62);
+  left: calc(var(--px) * 6);
+  max-width: calc(var(--px) * 176);
+  padding: calc(var(--px) * 2) calc(var(--px) * 4) calc(var(--px) * 3);
+  border: var(--px) solid var(--border);
+  background: var(--panel);
+}
+#objective .kicker {
+  font-size: calc(var(--px) * 8);
+  margin-bottom: var(--px);
+  color: var(--amber);
+}
+#objective-text {
+  font-size: calc(var(--px) * 9);
+  line-height: 1.05;
+}
+#objective.quiet {
+  opacity: 0.55;
+}
+@keyframes flash {
+  0%,
+  50% {
+    border-color: var(--amber);
+    background: rgba(78, 42, 30, 0.92);
+  }
+}
+
+/* ---- Top-right: minimal wireframe sector map ---- */
+#top-right {
+  top: calc(var(--px) * 6);
+  right: calc(var(--px) * 6);
+  gap: calc(var(--px) * 2);
+}
+#minimap-frame {
+  padding: var(--px);
+}
+#minimap {
+  width: calc(var(--px) * 104);
+  height: calc(var(--px) * 60);
+}
+#map-area,
+#station,
+#station .kicker,
+#stage-label {
+  font-size: calc(var(--px) * 8);
+  line-height: 1;
+  color: var(--dim);
+}
+#station {
+  gap: calc(var(--px) * 3);
+  opacity: 0.85;
+}
+#station .kicker {
+  margin: 0;
+}
+#stage-bar {
+  gap: var(--px);
+}
+#stage-bar i {
+  width: calc(var(--px) * 6);
+  height: calc(var(--px) * 3);
+  background: var(--deep);
+}
+#stage-bar i.on {
+  background: var(--amber);
+}
+#stage-bar i.on.hot {
+  background: var(--red);
+}
+
+/* ---- Toasts (log lines) ---- */
+#toasts {
+  top: calc(var(--px) * 8);
+  gap: calc(var(--px) * 2);
+  width: min(calc(var(--px) * 300), 92vw);
+}
+.toast {
+  font-size: calc(var(--px) * 9);
+  line-height: 1.05;
+  padding: calc(var(--px) * 2) calc(var(--px) * 4);
+}
+.toast.warn {
+  border-color: var(--amber) !important;
+}
+.toast.alert {
+  border-color: var(--red) !important;
+  color: #e6cfc9;
+}
+.toast.success {
+  border-color: var(--green) !important;
+}
+
+/* ---- Bottom centre: tutorial tip above the contextual [E] prompt ---- */
+#hint {
+  bottom: calc(var(--px) * 26);
+  font-size: calc(var(--px) * 9);
+  line-height: 1;
+  color: var(--dim);
+  opacity: 1;
+}
+#hint kbd,
+#prompt kbd {
+  display: inline-block;
+  font-size: calc(var(--px) * 8);
+  line-height: 1;
+  padding: var(--px) calc(var(--px) * 2);
+  margin: 0 var(--px);
+  background: var(--steel);
+  color: var(--ink);
+  border: 0;
+}
+#prompt {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--px) * 8);
+  transform: translateX(-50%);
+  padding: calc(var(--px) * 2) calc(var(--px) * 4) calc(var(--px) * 2) calc(var(--px) * 2);
+  font-size: calc(var(--px) * 10);
+  line-height: 1;
+  color: var(--ink);
+  white-space: nowrap;
+  transition: opacity 0.15s steps(2);
+}
+#prompt kbd {
+  background: var(--amber);
+  color: var(--void);
+  margin: 0 calc(var(--px) * 3) 0 0;
+}
+#prompt.gone,
+#hud.modal #prompt {
+  opacity: 0;
+}
+#fps,
+#saving {
+  font-size: calc(var(--px) * 8);
+  color: var(--dim);
+}
+
+/* ---- World-anchored labels ---- */
+.wl.name {
+  font-size: calc(var(--px) * 9);
+  color: var(--ink);
+  background: var(--panel);
+  padding: 0 calc(var(--px) * 2);
+}
+.wl.bark {
+  font-size: calc(var(--px) * 9);
+  background: var(--ink);
+  color: var(--void);
+  border: var(--px) solid var(--void);
+  padding: calc(var(--px) * 2) calc(var(--px) * 3);
+  max-width: calc(var(--px) * 140);
+}
+.wl.scan {
+  font-size: calc(var(--px) * 9);
+  line-height: 1;
+  color: var(--teal);
+  background: var(--panel);
+  border: var(--px) solid var(--teal-lo);
+  padding: calc(var(--px) * 2) calc(var(--px) * 3);
+}
+.wl.scan .hi,
+.wl.weld,
+.wl.weldmark {
+  color: var(--amber-hi);
+}
+.wl.weld {
+  background: var(--panel);
+  border: var(--px) solid var(--amber);
+  font-size: calc(var(--px) * 8);
+}
+.wl.weld .zone {
+  background: var(--green);
+}
+.wl.weldmark {
+  font-size: calc(var(--px) * 8);
+}
+
+/* ---- Cards, banners, transitions ---- */
+#area {
+  font-size: calc(var(--px) * 16);
+  color: var(--ink);
+}
+#banner {
+  border-color: var(--amber) !important;
+  gap: calc(var(--px) * 6);
+  padding: calc(var(--px) * 5) calc(var(--px) * 8) calc(var(--px) * 5) calc(var(--px) * 5);
+}
+#banner-icon {
+  width: calc(var(--px) * 32);
+  height: calc(var(--px) * 32);
+}
+#banner .kicker {
+  color: var(--amber);
+}
+#banner-name {
+  font-size: calc(var(--px) * 8);
+  margin: calc(var(--px) * 2) 0;
+}
+#banner-desc {
+  font-size: calc(var(--px) * 9);
+  max-width: calc(var(--px) * 150);
+}
+#fade-text {
+  font-size: calc(var(--px) * 8);
+  color: var(--ink);
+}
+#hurt {
+  box-shadow: inset 0 0 0 calc(var(--px) * 4) var(--red) !important;
 }

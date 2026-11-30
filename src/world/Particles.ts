@@ -48,7 +48,7 @@ export class MarineSnow {
         ${BAYER_GLSL}
         void main(){
           if (vFade < bayer4(gl_FragCoord.xy)) discard;
-          vec3 col = vTint > 0.94 ? vec3(0.49, 0.98, 0.9) : vec3(0.42, 0.62, 0.7);
+          vec3 col = vTint > 0.94 ? vec3(0.43, 0.51, 0.49) : vec3(0.34, 0.39, 0.38);
           gl_FragColor = vec4(col * 0.8, 1.0);
         }`,
     });

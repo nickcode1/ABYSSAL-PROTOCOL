@@ -79,7 +79,7 @@ export class CharacterModel {
     for (const side of [-1, 1]) {
       const arm = new THREE.Group();
       arm.position.set(side * 0.41, 0.9, 0);
-      const sleeve = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.38, 0.19), kit.has('labcoat') ? toon({ color: 0xe8eef2 }) : suitPlain);
+      const sleeve = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.38, 0.19), kit.has('labcoat') ? toon({ color: 0xa9b0a6 }) : suitPlain);
       sleeve.position.y = -0.18;
       const glove = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 0.17), look.diver ? accent : skin);
       glove.position.y = -0.42;
@@ -138,13 +138,13 @@ export class CharacterModel {
     chassis.castShadow = true;
     const band = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.1, 0.58), trim);
     band.position.y = 0.42;
-    const panel = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.2, 0.04), hdr(0x4ade80, 1.2));
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.2, 0.04), hdr(0x4e9a62, 1.2));
     panel.position.set(0.12, 0.7, 0.29);
     this.body.add(tread, chassis, band, panel);
     for (const side of [-1, 1]) {
       const arm = new THREE.Group();
       arm.position.set(side * 0.44, 0.78, 0);
-      const strut = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.36, 0.08), toon({ color: 0x8597ab }));
+      const strut = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.36, 0.08), toon({ color: 0x566360 }));
       strut.position.y = -0.18;
       const claw = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.1, 0.16), toon({ color: look.accent }));
       claw.position.y = -0.38;
@@ -158,7 +158,7 @@ export class CharacterModel {
     const scope = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.24, 0.3), shell);
     scope.position.y = 0.36;
     scope.castShadow = true;
-    this.botEye = hdr(0xf2994a, 2.2);
+    this.botEye = hdr(0xb87d3b, 2.2);
     const eye = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.06, 8).rotateX(Math.PI / 2), this.botEye);
     eye.position.set(0, 0.36, 0.17);
     const aerial = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.3, 0.03), dark);
@@ -183,7 +183,7 @@ export class CharacterModel {
   /** Brass dive helmet with a big cyan porthole, brass collar and shoulders, yellow air tank. */
   private buildDiver(look: CharacterLook, accent: THREE.Material): void {
     const brass = toon({ map: Pix.helmet() });
-    const brassDark = toon({ color: 0x5e4520 });
+    const brassDark = toon({ color: 0x3a3020 });
     const dome = new THREE.Mesh(facet(new THREE.IcosahedronGeometry(0.39, 1)), brass);
     dome.scale.set(1, 0.95, 1);
     dome.position.y = 0.34;
@@ -195,10 +195,10 @@ export class CharacterModel {
     const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.1, 12), brassDark);
     ring.rotation.x = Math.PI / 2;
     ring.position.set(0, 0.34, 0.38);
-    const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.11, 12), hdr(0x34b8c8, 0.85));
+    const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.11, 12), hdr(0x4a6e70, 0.85));
     glass.rotation.x = Math.PI / 2;
     glass.position.set(0, 0.34, 0.39);
-    const shine = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 0.02), hdr(0xc8fff6, 1.5));
+    const shine = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 0.02), hdr(0xb8d4ce, 1.2));
     shine.position.set(-0.09, 0.43, 0.45);
     this.head.add(ring, glass, shine);
     for (const side of [-1, 1]) {
@@ -220,13 +220,13 @@ export class CharacterModel {
     pack.position.set(0, 0.74, -0.28);
     pack.castShadow = true;
     this.body.add(pack);
-    const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.6, 8), toon({ color: 0xc89a2a }));
+    const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.6, 8), toon({ color: 0x6b6559 }));
     tank.position.set(0, 0.76, -0.44);
     tank.castShadow = true;
     const valve = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.12), brassDark);
     valve.position.set(0, 1.14, -0.44);
     this.body.add(tank, valve);
-    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.08, 0.06), hdr(0xffe2b0, 1.4));
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.08, 0.06), hdr(0xdce8e2, 1.4));
     lamp.position.set(0.2, 0.86, 0.22);
     this.body.add(lamp);
     void look;
@@ -238,7 +238,7 @@ export class CharacterModel {
     const acc = toon({ color: look.accent });
     if (kit.has('coat') || kit.has('labcoat')) {
       const lab = kit.has('labcoat');
-      const coatCol = lab ? 0xe8eef2 : new THREE.Color(look.suit).multiplyScalar(0.8).getHex();
+      const coatCol = lab ? 0xa9b0a6 : new THREE.Color(look.suit).multiplyScalar(0.8).getHex();
       // Open-front coat: plain sides/back, front face shows the suit through a gap.
       const front = new PixelCanvas(16);
       front.fill('rgba(0,0,0,0)').rect(0, 0, 5, 16, hexStr(coatCol)).rect(11, 0, 5, 16, hexStr(coatCol)).rect(4, 0, 1, 16, PAL.ink).rect(11, 0, 1, 16, PAL.ink);
@@ -294,10 +294,10 @@ export class CharacterModel {
       this.head.add(antenna, tip, mic);
     }
     if (kit.has('weldpack')) {
-      const pack = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.66, 0.34), toon({ map: Pix.plain(0xd97706, 0.5) }));
+      const pack = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.66, 0.34), toon({ map: Pix.plain(0x7d5530, 0.5) }));
       pack.position.set(0, 0.74, -0.38);
       pack.castShadow = true;
-      const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.8, 6), toon({ color: 0x3d4b5e }));
+      const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.8, 6), toon({ color: 0x283333 }));
       tank.position.set(0.22, 0.86, -0.6);
       const hose = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.4), toon({ color: 0x18181b }));
       hose.position.set(0.36, 0.6, -0.2);
@@ -308,7 +308,7 @@ export class CharacterModel {
       belt.position.y = 0.42;
       this.body.add(belt);
       for (const x of [-0.24, 0.24]) {
-        const pouch = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.1), toon({ color: 0x8b4a2b }));
+        const pouch = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.1), toon({ color: 0x6e3b26 }));
         pouch.position.set(x, 0.38, 0.26);
         this.body.add(pouch);
       }

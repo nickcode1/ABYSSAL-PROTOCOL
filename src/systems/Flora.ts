@@ -52,7 +52,7 @@ export class Flora {
       for (const v of l.vines) this.vines.push({ level: l, v });
       this.pods.push(...l.pods);
     }
-    this.spores = new BurstParticles(500, new THREE.Color(0xb46ae0), 0.42, 1.4, 0.15, false);
+    this.spores = new BurstParticles(500, new THREE.Color(0x7a6a8e), 0.42, 1.4, 0.15, false);
     scene.add(this.spores.points);
   }
 
@@ -94,7 +94,7 @@ export class Flora {
       pod.bulb.scale.setScalar(0.85 + Math.floor(swell * 4) * 0.1 + Math.abs(shake));
       pod.bulb.rotation.z = shake;
       const glow = 0.8 + swell * 1.4 + (pod.lit > 0 ? 0.8 : 0);
-      pod.spots.color.set(0xd08cff).multiplyScalar(glow);
+      pod.spots.color.set(0x8a7a9e).multiplyScalar(glow);
       if (pod.lit >= POD_LIT_TRIGGER || pod.phase >= POD_CYCLE) {
         this.burst(pod, pod.lit >= POD_LIT_TRIGGER);
       }

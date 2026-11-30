@@ -1,19 +1,23 @@
 import * as THREE from 'three';
 import { BAYER_GLSL } from '../graphics/materials';
 
-const FLASH_ANGLE = 0.42;
+/** Narrow cone: the lamp is the player's main light source, so it should cut, not flood. */
+const FLASH_ANGLE = 0.34;
 const SCAN_ANGLE = 0.5;
 const MIN_REACH = 3;
 const MAX_REACH = 12;
 export const SCAN_RANGE = 10;
 
-const WARM = new THREE.Color(0xffe2b0);
-const SCAN = new THREE.Color(0x4ff6ff);
+/** Flashlight core (#DCE8E2) for the real light; spill (#6E827E) for the visible beam haze. */
+const CORE = new THREE.Color(0xdce8e2);
+const SPILL = new THREE.Color(0x6e827e);
+/** Scanner sweep: cold fluorescent (#B8D4CE). */
+const SCAN = new THREE.Color(0xb8d4ce);
 
 /**
  * Mouse-aimed suit lamp (independent of which way the diver walks). A real SpotLight lights the scene (and casts shadows on
  * High quality) while an additive cone mesh fakes the volumetric beam. Holding
- * the scanner morphs it into a wider cyan sweep.
+ * the scanner morphs it into a wider, colder sweep.
  */
 export class Flashlight {
   readonly spot: THREE.SpotLight;
@@ -26,7 +30,7 @@ export class Flashlight {
   private power = 1;
 
   constructor(scene: THREE.Scene) {
-    this.spot = new THREE.SpotLight(0xffe2b0, 34, 22, FLASH_ANGLE, 0.55, 1.25);
+    this.spot = new THREE.SpotLight(0xdce8e2, 34, 22, FLASH_ANGLE, 0.4, 1.25);
     this.spot.shadow.mapSize.set(1024, 1024);
     this.spot.shadow.camera.near = 1.0;
     this.spot.shadow.camera.far = 24;
@@ -43,7 +47,7 @@ export class Flashlight {
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
       uniforms: {
-        uColor: { value: WARM.clone() },
+        uColor: { value: SPILL.clone() },
         uOpacity: { value: 0.12 },
         uTime: { value: 0 },
         uScan: { value: 0 },
@@ -60,7 +64,7 @@ export class Flashlight {
           float band = step(0.8, fract(along * 5.0 + t * 1.6));
           a += uScan * band * 0.5;
           if (a < bayer4(gl_FragCoord.xy)) discard;
-          gl_FragColor = vec4(uColor * 0.3, 1.0);
+          gl_FragColor = vec4(uColor * 0.55, 1.0);
         }`,
     });
     this.beam = new THREE.Mesh(geo, this.beamMat);
@@ -86,7 +90,7 @@ export class Flashlight {
     this.spot.position.copy(this.origin);
     this.spot.target.position.copy(target);
     this.spot.angle = THREE.MathUtils.lerp(FLASH_ANGLE, SCAN_ANGLE, this.scanBlend);
-    this.spot.color.copy(WARM).lerp(SCAN, this.scanBlend);
+    this.spot.color.copy(CORE).lerp(SCAN, this.scanBlend);
     // subtle handheld flicker
     const flick = 1 - (Math.sin(t * 37) * Math.sin(t * 11) > 0.985 ? 0.3 : 0);
     this.spot.intensity = 34 * this.power * flick;
@@ -99,7 +103,7 @@ export class Flashlight {
     this.beam.scale.set(r, r, len);
     this.beam.visible = this.power > 0.02;
     const u = this.beamMat.uniforms;
-    (u.uColor.value as THREE.Color).copy(WARM).lerp(SCAN, this.scanBlend);
+    (u.uColor.value as THREE.Color).copy(SPILL).lerp(SCAN, this.scanBlend);
     u.uOpacity.value = (0.42 + this.scanBlend * 0.15) * this.power;
     u.uTime.value = t;
     u.uScan.value = this.scanBlend;

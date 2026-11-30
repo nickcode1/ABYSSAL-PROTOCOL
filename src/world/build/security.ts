@@ -68,13 +68,13 @@ export function buildCamera(L: Level, c: number, r: number): CameraRef {
   const face = L.cellCenter(c, r).addScaledVector(out, CELL / 2);
   const mount = new THREE.Group();
   mount.position.copy(face).setY(WALL_HEIGHT - 0.35);
-  const metal = occluding(toon({ map: Pix.plain(0x2a3646, 0.5) }));
+  const metal = occluding(toon({ map: Pix.plain(0x1d2627, 0.5) }));
   const plate = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 0.08), metal);
   plate.lookAt(plate.position.clone().add(out));
   mount.add(plate);
   const head = new THREE.Group();
   head.position.addScaledVector(out, 0.28);
-  const body = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.24, 0.5), toon({ color: 0xc3d0dc }));
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.24, 0.5), toon({ color: 0x8e9c98 }));
   const lensMat = hdr(PAL.red, 2.4);
   const lens = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.06), lensMat);
   lens.position.z = 0.27;
@@ -107,7 +107,7 @@ export function buildCamera(L: Level, c: number, r: number): CameraRef {
 export function buildTripwires(L: Level, cells: [number, number][]): TripwireRef[] {
   const left = new Set(cells.map(([c, r]) => `${c},${r}`));
   const out: TripwireRef[] = [];
-  const emitterMat = occluding(toon({ color: 0x1e1a17 }));
+  const emitterMat = occluding(toon({ color: 0x121a1c }));
   for (const [c, r] of cells) {
     if (!left.has(`${c},${r}`)) continue;
     const vertical = left.has(`${c},${r + 1}`) || left.has(`${c},${r - 1}`);
@@ -144,7 +144,7 @@ export function buildTripwires(L: Level, cells: [number, number][]): TripwireRef
 export function buildSonar(L: Level, p: THREE.Vector3): void {
   const g = new THREE.Group();
   g.position.copy(p);
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.7, 0.9, 10), toon({ map: Pix.plain(0x2a3646, 0.5) }));
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.7, 0.9, 10), toon({ map: Pix.plain(0x1d2627, 0.5) }));
   base.position.y = 0.45;
   base.castShadow = base.receiveShadow = true;
   const pc = new PixelCanvas(64);
@@ -153,13 +153,13 @@ export function buildSonar(L: Level, p: THREE.Vector3): void {
   const screen = new THREE.Mesh(new THREE.CircleGeometry(1.35, 16), screenMat);
   screen.rotation.x = -Math.PI / 2;
   screen.position.y = 0.92;
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(1.42, 0.08, 4, 16), toon({ color: 0x8f7f6a }));
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(1.42, 0.08, 4, 16), toon({ color: 0x566360 }));
   rim.rotation.x = Math.PI / 2;
   rim.position.y = 0.92;
   g.add(base, screen, rim);
   L.group.add(g);
   L.collision.addCircle(p.x, p.z, 1.65);
-  const light = L.addLight(new THREE.Vector3(p.x, 1.8, p.z), 0x5dffa8, 0, 7, { decay: 1.6, priority: 1 });
+  const light = L.addLight(new THREE.Vector3(p.x, 1.8, p.z), 0x4e9a62, 0, 7, { decay: 1.6, priority: 1 });
   const blips = Array.from({ length: 6 }, (_, i) => ({ a: i * 1.3 + 0.4, d: 8 + ((i * 7) % 20) }));
   let next = 0;
   L.onUpdate((t) => {

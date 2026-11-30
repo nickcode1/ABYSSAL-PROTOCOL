@@ -1,5 +1,6 @@
-import '@fontsource/pixelify-sans/400.css';
-import '@fontsource/pixelify-sans/700.css';
+// Headers / sector codes: Silkscreen (8 px grid). Logs, dialogue, terminals: VT323.
+import '@fontsource/silkscreen/400.css';
+import '@fontsource/silkscreen/700.css';
 import '@fontsource/vt323/400.css';
 import './ui/styles.css';
 import { Game } from './core/Game';
@@ -10,7 +11,7 @@ if (!viewport) throw new Error('#viewport missing');
 async function boot(): Promise<void> {
   // Pixel textures bake text into canvases at startup, so the font must be ready first.
   try {
-    await Promise.all([document.fonts.load('bold 12px "Pixelify Sans"'), document.fonts.load('12px "Pixelify Sans"'), document.fonts.load('16px "VT323"')]);
+    await Promise.all([document.fonts.load('bold 8px "Silkscreen"'), document.fonts.load('8px "Silkscreen"'), document.fonts.load('16px "VT323"')]);
   } catch {
     /* fall back to monospace */
   }

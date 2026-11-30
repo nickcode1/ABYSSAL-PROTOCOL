@@ -64,9 +64,9 @@ export class Security {
 
   private makeDrone(spawn: THREE.Vector3, light: LightSource, scene: THREE.Scene): Drone {
     const g = new THREE.Group();
-    const shell = toon({ color: 0x3a4250 });
+    const shell = toon({ color: 0x283333 });
     const body = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.36, 0.7), shell);
-    const dome = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.32, 0.18, 6), toon({ color: 0xc3d0dc }));
+    const dome = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.32, 0.18, 6), toon({ color: 0x8e9c98 }));
     dome.position.y = 0.26;
     const eye = hdr(PAL.red, 2.6);
     const lens = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.12, 0.08), eye);
@@ -78,7 +78,7 @@ export class Security {
       [-0.45, 0.45],
       [0.45, 0.45],
     ]) {
-      const r = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.03, 0.06), toon({ color: 0x8597ab }));
+      const r = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.03, 0.06), toon({ color: 0x566360 }));
       r.position.set(x, 0.2, z);
       rotors.push(r);
       g.add(r);
@@ -120,7 +120,7 @@ export class Security {
     for (const d of this.drones) {
       d.mode = 'docked';
       d.eye.color.set(PAL.green).multiplyScalar(1.6);
-      d.light.color.set(0x4ade80);
+      d.light.color.set(0x4e9a62);
       d.light.intensity = 2;
     }
   }
@@ -259,7 +259,7 @@ export class Security {
       if (d.mode !== 'docked') {
         const lit = d.mode === 'stunned' ? Math.floor(st * 10) % 3 === 0 : true;
         d.eye.color.set(d.mode === 'hunt' ? PAL.red : PAL.amber2).multiplyScalar(lit ? 2.6 : 0.3);
-        d.light.color.set(d.mode === 'hunt' ? 0xff2a1a : 0xffa040);
+        d.light.color.set(d.mode === 'hunt' ? 0xb0302a : 0xb87d3b);
         d.light.intensity = lit ? 5 : 0;
       }
     }

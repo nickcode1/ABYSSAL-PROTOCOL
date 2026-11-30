@@ -18,8 +18,8 @@
         <div id="vitals">
           <div id="portrait-frame" class="hud-frame"><img id="hud-portrait" alt="" /></div>
           <div id="vitals-col">
-            <div class="vrow" id="v-suit"><img class="vicon" id="icon-heart" alt="" /><div class="vbar hud-frame"><i id="suit-fill"></i></div></div>
-            <div class="vrow hidden" id="v-o2"><img class="vicon" id="icon-o2" alt="" /><div class="vbar o2 hud-frame"><i id="o2-fill"></i></div></div>
+            <div class="vrow" id="v-suit"><span class="vtag">SUIT</span><div class="vbar hud-frame"><i id="suit-fill"></i></div></div>
+            <div class="vrow" id="v-o2"><span class="vtag">PRES</span><div class="vbar o2 hud-frame"><i id="o2-fill"></i></div></div>
             <div id="slots">
               <div id="tool-slots"></div>
               <div class="slot-i hud-frame" id="lamp-slot"><img id="icon-lamp" alt="" /><span class="key">F</span></div>
@@ -38,6 +38,7 @@
         </div>
         <div id="toasts"></div>
         <div id="hint"></div>
+        <div id="prompt" class="gone"></div>
         <div id="fps" class="hidden"></div>
         <div id="saving" class="hidden">SAVED</div>
         <div id="area"></div>
@@ -113,8 +114,9 @@
           <label class="row">Volume <input id="vol" type="range" min="0" max="1" step="0.05" /></label>
           <div class="controls">
             <div><kbd>WASD</kbd> move</div><div><kbd>Mouse</kbd> aim lamp</div>
-            <div><kbd>LMB</kbd> hold to scan</div><div><kbd>E</kbd> interact / talk</div>
-            <div><kbd>Space</kbd>/<kbd>RMB</kbd> dash</div><div><kbd>F</kbd> lamp on/off</div>
+            <div><kbd>LMB</kbd> use tool</div><div><kbd>E</kbd> interact / talk</div>
+            <div><kbd>RMB</kbd> draw scanner</div><div><kbd>Space</kbd> dash</div>
+            <div><kbd>F</kbd> lamp on/off</div><div><kbd>Esc</kbd> pause</div>
             <div><kbd>1–4</kbd>/<kbd>Wheel</kbd> tools</div><div><kbd>Tab</kbd>/<kbd>M</kbd> dossier</div>
           </div>
         </div>

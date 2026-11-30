@@ -61,7 +61,7 @@ export class Hazards {
     this.leaks = station.levels.flatMap((l) => l.leaks);
     this.o2Stations = station.levels.flatMap((l) => l.o2Stations);
     this.steam = new BurstParticles(600, new THREE.Color(0xa9bcc4), 0.55, 1.2, 0.6, false);
-    this.spray = new BurstParticles(360, new THREE.Color(0x7ecbe6), 0.32, 0.4, -7);
+    this.spray = new BurstParticles(360, new THREE.Color(0x8fb0a8), 0.32, 0.4, -7);
     this.plume = new BurstParticles(500, new THREE.Color(0x2a2624), 0.7, 1.6, 0.9, false);
     scene.add(this.steam.points, this.spray.points, this.plume.points);
 

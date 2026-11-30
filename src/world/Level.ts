@@ -4,8 +4,9 @@ import type { CollisionWorld } from '../core/Collision';
 import { mulberry32 } from '../core/rng';
 import { CELL, DOOR_CHARS, DOORS, EXTERIOR_CHARS, FRONT_WALL_HEIGHT, WALL_HEIGHT, stationLookup, type ChunkDef, type ChunkId, type ConsoleStyle, type DoorInfo, type Theme } from '../data/maps';
 import { BAYER_GLSL, glow, hdr, occluding, stepped, toon } from '../graphics/materials';
-import { PAL, PixelCanvas, PixelTextureGenerator as Pix } from '../graphics/PixelTextureGenerator';
+import { BRIEF, PAL, PixelCanvas, PixelTextureGenerator as Pix } from '../graphics/PixelTextureGenerator';
 import { flickerDim, type LightSource } from './LightPool';
+import { buildBreaker, buildDepthGauge, buildGuardDesk, buildLadder, buildScannerLocker, decoratePrologue } from './build/prologue';
 import { buildGlass, buildGrowBeds, buildMedBed, buildMoss, buildPod, buildSpecimenTank, buildSuitRack, buildVines, buildWallGrowth, type Pickup, type PodRef, type VineRef } from './build/bio';
 import { buildLever, buildPool, buildSub, buildTetherRig, buildWater, type LeverRef, type SubRef, type WaterRef } from './build/dock';
 import { buildExterior } from './build/exterior';
@@ -24,7 +25,10 @@ export const PLAIN_FLOOR = new Set(['.', '=', 'P', '1', '2', '3', '4', '5', '6',
 const CONSOLE_CHARS = new Set(['C', 'R', 'Q', 'd', 'e']);
 const DEFAULT_STYLE: Record<string, ConsoleStyle> = { C: 'status', R: 'relay', Q: 'core', d: 'log', e: 'log' };
 
-const AMBER_LAMP = new THREE.Color(0xffbc70);
+/** Dim cage lamp, tungsten filament (#B87D3B). */
+const AMBER_LAMP = new THREE.Color(0xb87d3b);
+/** Cold fluorescent tube (#B8D4CE). */
+const FLUORO_LAMP = new THREE.Color(0xb8d4ce);
 
 export interface DoorRef {
   ch: string;
@@ -95,10 +99,10 @@ function ditherShaftMaterial(color: number, opacity: number): THREE.ShaderMateri
 }
 
 /** Screen-door glass: fresnel rim + diagonal glints, ordered-dithered so it never needs sorting. */
-function domeGlassMaterial(): THREE.ShaderMaterial {
+function viewportGlassMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     side: THREE.DoubleSide,
-    uniforms: { uColor: { value: new THREE.Color(0x4fd2e6) } },
+    uniforms: { uColor: { value: new THREE.Color(0x6e827e) } },
     vertexShader: /* glsl */ `varying vec3 vN; varying vec3 vW;
       void main(){ vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: /* glsl */ `uniform vec3 uColor; varying vec3 vN; varying vec3 vW; ${BAYER_GLSL}
@@ -106,9 +110,9 @@ function domeGlassMaterial(): THREE.ShaderMaterial {
         vec3 V = normalize(cameraPosition - vW);
         float f = 1.0 - abs(dot(normalize(vN), V));
         float glint = step(0.92, fract(vW.x * 0.45 + vW.y * 0.8 + vW.z * 0.3));
-        float a = 0.03 + pow(f, 3.0) * 0.4 + glint * 0.22;
+        float a = 0.02 + pow(f, 3.0) * 0.22 + glint * 0.1;
         if (a < bayer4(gl_FragCoord.xy)) discard;
-        gl_FragColor = vec4(mix(uColor * 0.5, vec3(0.8, 1.0, 1.0), glint * 0.6 + f * 0.2), 1.0);
+        gl_FragColor = vec4(mix(uColor * 0.35, vec3(0.72, 0.83, 0.81) * 0.7, glint * 0.5 + f * 0.2), 1.0);
       }`,
   });
 }
@@ -168,6 +172,8 @@ export class Level {
   corePos: THREE.Vector3 | null = null;
   welderRack: { pos: THREE.Vector3; tool: THREE.Object3D } | null = null;
   conduit: Conduit | null = null;
+  /** Observation-glass runs (outer face centre, outward normal, width), for cracks and drips. */
+  readonly viewports: { center: THREE.Vector3; out: THREE.Vector3; width: number }[] = [];
   coreOnline = false;
   bridgeExtended = false;
   // ---- wing systems (filled by the theme builders in ./build) ----
@@ -477,6 +483,7 @@ export class Level {
     for (const [c, r] of cams) this.cameras.push(buildCamera(this, c, r));
     if (!this.powered) this.setPowered(false);
     if (this.id === 'atrium') this.buildConduit();
+    if (this.theme === 'prologue') decoratePrologue(this);
     this.updaters.push((t) => this.animateDoors(t));
   }
 
@@ -489,6 +496,9 @@ export class Level {
         return { floor: 0xaebccc, wall: 0xa6b6c6 };
       case 'security':
         return { floor: 0xb4bac8, wall: 0x9ea8ba };
+      case 'prologue':
+        // Blast-scorched upper ring: a shade darker and greyer than the hub.
+        return { floor: 0xc8cccc, wall: 0xb8bebe };
       default:
         return { floor: 0xffffff, wall: 0xffffff };
     }
@@ -537,7 +547,7 @@ export class Level {
   }
 
   private buildFoundation(cells: [number, number][]): void {
-    const mesh = this.instanced(new THREE.BoxGeometry(CELL, 3, CELL), toon({ map: Pix.hull(), color: 0x3a3a3e }), cells, -1.75);
+    const mesh = this.instanced(new THREE.BoxGeometry(CELL, 3, CELL), toon({ map: Pix.hull(), color: 0x1d2627 }), cells, -1.75);
     mesh.receiveShadow = false;
   }
 
@@ -575,9 +585,9 @@ export class Level {
     deck.receiveShadow = true;
     g.add(deck);
     for (const side of [-1, 1]) {
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(CELL, 0.08, 0.08), toon({ color: 0xd97706 }));
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(CELL, 0.08, 0.08), toon({ color: 0x7d5530 }));
       rail.position.set(0, 0.7, side * CELL * 0.4);
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.7, 0.08), toon({ color: 0x403830 }));
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.7, 0.08), toon({ color: 0x283333 }));
       post.position.set(-CELL / 2 + 0.1, 0.35, side * CELL * 0.4);
       g.add(rail, post);
     }
@@ -598,7 +608,7 @@ export class Level {
         -0.12,
         { jitter: 0.1, turn: true },
       );
-    this.instanced(geo, toon({ map: Pix.grate(), emissive: 0x1a0802, color: this.tint.floor }), grates, -0.12, { jitter: 0.08 });
+    this.instanced(geo, toon({ map: Pix.grate(), emissive: 0x050302, color: this.tint.floor }), grates, -0.12, { jitter: 0.08 });
   }
 
   /** Full-height bulkheads the camera looks at: three panel variants, all see-through near the player. */
@@ -644,7 +654,7 @@ export class Level {
     sillTex.needsUpdate = true;
     const frame = occluding(toon({ map: sillTex }));
     const topMat = occluding(toon({ map: Pix.wallTop() }));
-    const dark = occluding(toon({ map: Pix.plain(0x2e2823, 0.5) }));
+    const dark = occluding(toon({ map: Pix.plain(0x1d2627, 0.5) }));
     const sill: [number, number][] = [];
     const runs = new Map<string, { cells: [number, number][]; out: THREE.Vector3; tan: THREE.Vector3 }>();
     for (const [c, r] of cells) {
@@ -680,149 +690,150 @@ export class Level {
         posts.push(new THREE.Matrix4().compose(p.setY(WALL_HEIGHT / 2), q, new THREE.Vector3(1, 1, 1)));
       }
       const center = this.cellCenter(first[0], first[1]).add(this.cellCenter(last[0], last[1])).multiplyScalar(0.5);
-      this.buildDome(center.addScaledVector(run.out, CELL / 2), run.out, n * CELL);
+      this.buildTrenchView(center.addScaledVector(run.out, CELL / 2), run.out, n * CELL);
     }
     this.instancedM(new THREE.BoxGeometry(0.26, WALL_HEIGHT, CELL * 0.9), dark, posts, true);
   }
 
-  private buildDome(base: THREE.Vector3, out: THREE.Vector3, width: number): void {
+  /**
+   * What lies beyond observation glass: nothing friendly. A rock shelf breaks
+   * off just past the sill, sheer trench walls fall away on either side into
+   * Abyssal Pitch Black, and silt drifts through the water in 1–2 px motes.
+   * Everything out here is unlit and kept within a few percent of the fog
+   * colour, so shapes are felt rather than seen. Now and then something very
+   * large passes far below.
+   */
+  private buildTrenchView(base: THREE.Vector3, out: THREE.Vector3, width: number): void {
     const rng = mulberry32(Math.floor(base.x * 31 + base.z * 7));
     const g = new THREE.Group();
     g.position.copy(base);
     g.rotation.y = Math.atan2(out.x, out.z);
-    const rx = width / 2 + 0.3;
-    const rz = 3.8;
-    const ry = 3.6;
-    const floorY = -0.35;
+    this.viewports.push({ center: base.clone(), out: out.clone(), width });
+    const depth = 5.5;
+    const bottom = -12;
+    const half = width / 2;
+    const PITCH = new THREE.Color(BRIEF.pitch);
+    const SILT = new THREE.Color(BRIEF.silt);
+    const FOG = new THREE.Color(BRIEF.midFog);
 
-    // Sand floor + riveted rim.
-    const floorGeo = new THREE.CircleGeometry(1, 20, Math.PI, Math.PI);
-    floorGeo.rotateX(-Math.PI / 2);
-    const floor = new THREE.Mesh(floorGeo, toon({ map: Pix.sand() }));
-    floor.scale.set(rx, 1, rz);
-    floor.position.y = floorY;
-    floor.receiveShadow = true;
-    const rim = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 0.8, 20, 1, true, -Math.PI / 2, Math.PI), toon({ map: Pix.plain(0x2e2823, 0.5), side: THREE.DoubleSide }));
-    rim.scale.set(rx, 1, rz);
-    rim.position.y = -0.3;
-    g.add(floor, rim);
+    // Flat glass in the frame: barely-there screen-door glints, desaturated.
+    const pane = new THREE.Mesh(new THREE.PlaneGeometry(width, WALL_HEIGHT - 0.92), viewportGlassMaterial());
+    pane.position.set(0, 0.5 + (WALL_HEIGHT - 0.92) / 2, -CELL / 2);
+    g.add(pane);
 
-    // Glass shell + ribs.
-    const glass = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 10, 0, Math.PI, 0, Math.PI / 2), domeGlassMaterial());
-    glass.scale.set(rx, ry, rz);
-    glass.position.y = 0.1;
-    g.add(glass);
-    const ribMat = toon({ map: Pix.plain(0x403830, 0.5) });
-    const ribPath = (phi: number) => {
-      const pts: THREE.Vector3[] = [];
-      for (let i = 0; i <= 10; i++) {
-        const th = (i / 10) * (Math.PI / 2);
-        pts.push(new THREE.Vector3(-Math.cos(phi) * Math.sin(th) * rx, Math.cos(th) * ry + 0.1, Math.sin(phi) * Math.sin(th) * rz));
-      }
-      return new THREE.CatmullRomCurve3(pts);
+    // Faceted, unlit rock: per-face colour from a depth ramp (mid-fog at the lip →
+    // exactly the background's pitch black a few metres down), so the walls dissolve
+    // into the void instead of ending, wherever they're seen from.
+    const rockShade = (y: number, k: number) => {
+      const t = THREE.MathUtils.clamp((0.5 - y) / 6.5, 0, 1);
+      const c = FOG.clone().lerp(SILT, Math.min(1, t * 2)).lerp(PITCH, Math.max(0, t * 2 - 1));
+      return c.multiplyScalar(1 + (k - 0.5) * 0.25 * (1 - t));
     };
-    const ringPath = (th: number) => {
-      const pts: THREE.Vector3[] = [];
-      for (let i = 0; i <= 16; i++) {
-        const phi = (i / 16) * Math.PI;
-        pts.push(new THREE.Vector3(-Math.cos(phi) * Math.sin(th) * rx, Math.cos(th) * ry + 0.1, Math.sin(phi) * Math.sin(th) * rz));
+    const faceted = (geo: THREE.BufferGeometry, shade: (y: number, k: number) => THREE.Color) => {
+      const flat = geo.index ? geo.toNonIndexed() : geo;
+      const pos = flat.attributes.position as THREE.BufferAttribute;
+      const cols: number[] = [];
+      for (let i = 0; i < pos.count; i += 3) {
+        const y = (pos.getY(i) + pos.getY(i + 1) + pos.getY(i + 2)) / 3;
+        const c = shade(y, rng());
+        for (let k = 0; k < 3; k++) cols.push(c.r, c.g, c.b);
       }
-      return new THREE.CatmullRomCurve3(pts);
+      flat.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+      return flat;
     };
-    const ribGeos: THREE.BufferGeometry[] = [];
-    for (let i = 1; i < 6; i++) ribGeos.push(new THREE.TubeGeometry(ribPath((i / 6) * Math.PI), 12, 0.08, 4));
-    ribGeos.push(new THREE.TubeGeometry(ringPath(Math.PI / 2 - 0.02), 24, 0.14, 4), new THREE.TubeGeometry(ringPath(Math.PI / 3.2), 24, 0.07, 4));
-    g.add(new THREE.Mesh(mergeGeometries(ribGeos), ribMat));
+    const rockMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
 
-    // Bioluminescent coral (merged per glow colour so a dome is a handful of draw calls).
-    const cyan = hdr(0x3ef0ff, 1.25);
-    const teal = hdr(0x2ec4b6, 1.1);
-    const geos: [THREE.BufferGeometry[], THREE.BufferGeometry[]] = [[], []];
-    const tmp = new THREE.Object3D();
-    const emit = (geo: THREE.BufferGeometry, which: 0 | 1, pos: THREE.Vector3, rot: THREE.Euler, scale = 1) => {
-      tmp.position.copy(pos);
-      tmp.rotation.copy(rot);
-      tmp.scale.setScalar(scale);
-      tmp.updateMatrix();
-      geos[which].push(geo.clone().applyMatrix4(tmp.matrix));
-    };
-    const twig = new THREE.BoxGeometry(0.12, 1, 0.12).translate(0, 0.5, 0);
-    const branch = (pos: THREE.Vector3, dir: THREE.Vector3, len: number, depth: number, which: 0 | 1) => {
-      const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
-      tmp.position.copy(pos);
-      tmp.quaternion.copy(q);
-      tmp.scale.set(1, len, 1);
-      tmp.updateMatrix();
-      geos[which].push(twig.clone().applyMatrix4(tmp.matrix));
-      if (depth <= 0) return;
-      const tip = pos.clone().addScaledVector(dir.clone().normalize(), len);
-      for (let k = 0; k < 2; k++) {
-        const d = dir.clone().normalize().add(new THREE.Vector3((rng() - 0.5) * 1.6, 0.4, (rng() - 0.5) * 1.6)).normalize();
-        branch(tip, d, len * 0.68, depth - 1, which);
+    // Sheer trench walls either side, jagged outward so they never intrude on the view.
+    for (const s of [-1, 1]) {
+      const geo = new THREE.PlaneGeometry(depth, -bottom + 1.5, 7, 18);
+      const p = geo.attributes.position as THREE.BufferAttribute;
+      for (let i = 0; i < p.count; i++) {
+        const u = p.getX(i) + depth / 2;
+        const y = p.getY(i) + (bottom + 1.5) / 2;
+        // Strata: stepped horizontal ledges plus noise, pushed away from the window.
+        const ledge = Math.floor(y / 2.2) % 2 === 0 ? 0.35 : 0;
+        const jag = 0.2 + rng() * 0.6 + ledge + Math.max(0, u - 4) * 0.25;
+        p.setXYZ(i, s * (half + 0.2 + jag), y, u);
       }
-    };
-    const spot = () => {
-      for (let i = 0; i < 20; i++) {
-        const x = (rng() * 2 - 1) * rx * 0.8;
-        const z = 0.6 + rng() * rz * 0.75;
-        if ((x / rx) ** 2 + (z / rz) ** 2 < 0.62) return new THREE.Vector3(x, floorY, z);
-      }
-      return new THREE.Vector3(0, floorY, rz * 0.5);
-    };
-    for (let i = 0; i < 9; i++) branch(spot(), new THREE.Vector3((rng() - 0.5) * 0.4, 1, (rng() - 0.5) * 0.4), 0.8 + rng() * 0.5, 3, (i % 2) as 0 | 1);
-    const ring = new THREE.TorusGeometry(0.5, 0.13, 4, 12, Math.PI * 1.55);
-    for (let i = 0; i < 4; i++) emit(ring, 0, spot().setY(floorY + 0.2), new THREE.Euler(-Math.PI / 2 + 0.5, 0, rng() * 6), 1.1 + rng() * 0.7);
-    const bulb = new THREE.OctahedronGeometry(0.16, 0);
-    for (let i = 0; i < 8; i++) emit(bulb, 1, spot().setY(floorY + 0.12), new THREE.Euler(0, rng() * 3, 0), 0.6 + rng());
-    const flat = (list: THREE.BufferGeometry[]) => mergeGeometries(list.map((x) => (x.index ? x.toNonIndexed() : x)));
-    const cyanMesh = new THREE.Mesh(flat(geos[0]), cyan);
-    const tealMesh = new THREE.Mesh(flat(geos[1]), teal);
-    g.add(cyanMesh, tealMesh);
+      geo.computeVertexNormals();
+      g.add(new THREE.Mesh(faceted(geo, rockShade), rockMat));
+    }
 
-    // Rocks.
-    const rockMat = toon({ map: Pix.rock(), color: 0x6a7f86 });
-    for (let i = 0; i < 4; i++) {
-      const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.4 + rng() * 0.4, 0), rockMat);
-      rock.position.copy(spot()).setY(floorY + 0.1);
-      rock.scale.y = 0.6;
+    // Shelf just past the sill, broken off a couple of metres out.
+    const shelfGeo = new THREE.BoxGeometry(width + 0.6, 0.9, 1.6, Math.max(2, Math.round(width)), 1, 2);
+    const sp = shelfGeo.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < sp.count; i++) if (sp.getZ(i) > 0.5) sp.setZ(i, sp.getZ(i) + (rng() - 0.5) * 0.7);
+    const shelf = new THREE.Mesh(faceted(shelfGeo, (_y, k) => SILT.clone().multiplyScalar(0.9 + k * 0.25)), rockMat);
+    shelf.position.set(0, -0.7, 0.8);
+    g.add(shelf);
+    for (let i = 0; i < Math.ceil(width / 1.5); i++) {
+      const rock = new THREE.Mesh(faceted(new THREE.DodecahedronGeometry(0.3 + rng() * 0.35, 0), (_y, k) => FOG.clone().multiplyScalar(0.6 + k * 0.3)), rockMat);
+      rock.position.set(-half + rng() * width, -0.25, 0.4 + rng() * 1.2);
+      rock.scale.y = 0.55;
       g.add(rock);
     }
 
-    // Fish: small instanced school on stepped elliptical paths.
-    const fishGeo = mergeGeometries([new THREE.BoxGeometry(0.3, 0.12, 0.07), new THREE.BoxGeometry(0.1, 0.14, 0.02).translate(-0.2, 0, 0)]);
-    const fish = new THREE.InstancedMesh(fishGeo, toon({ color: 0xb8dce6, emissive: 0x1a5a64 }), 14);
-    const paths = Array.from({ length: fish.count }, () => ({
-      a: rx * (0.25 + rng() * 0.5),
-      b: rz * (0.12 + rng() * 0.2),
-      cz: rz * (0.35 + rng() * 0.2),
-      y: 0.4 + rng() * ry * 0.45,
-      speed: (0.25 + rng() * 0.35) * (rng() < 0.5 ? -1 : 1),
-      phase: rng() * Math.PI * 2,
-    }));
-    g.add(fish);
-    const m = new THREE.Matrix4();
-    const q = new THREE.Quaternion();
-    const s = new THREE.Vector3(1, 1, 1);
-    const p = new THREE.Vector3();
-    const yAxis = new THREE.Vector3(0, 1, 0);
+    // Silt: whole-pixel motes drifting down and sideways (stepped clock, like the rest of the game).
+    const count = Math.round(30 * width);
+    const pts = new Float32Array(count * 3);
+    const seeds = new Float32Array(count);
+    for (let i = 0; i < count; i++) {
+      pts[i * 3] = (rng() - 0.5) * (width + 1);
+      pts[i * 3 + 1] = -12 + rng() * 14.5;
+      pts[i * 3 + 2] = 0.4 + rng() * (depth - 0.6);
+      seeds[i] = rng() * 100;
+    }
+    const siltGeo = new THREE.BufferGeometry();
+    siltGeo.setAttribute('position', new THREE.BufferAttribute(pts, 3));
+    siltGeo.setAttribute('aSeed', new THREE.BufferAttribute(seeds, 1));
+    const siltMat = new THREE.ShaderMaterial({
+      depthWrite: false,
+      uniforms: { uTime: { value: 0 }, uColor: { value: new THREE.Color(BRIEF.steelHi) } },
+      vertexShader: /* glsl */ `
+        attribute float aSeed; uniform float uTime; varying float vFade;
+        void main(){
+          vec3 p = position;
+          float t = floor(uTime * 10.0) / 10.0;
+          p.x += sin(t * 0.13 + aSeed) * 0.6 + t * 0.04 * (fract(aSeed) - 0.5);
+          p.y = -12.0 + mod(p.y + 12.0 - t * (0.05 + fract(aSeed * 3.1) * 0.06), 14.5);
+          vec4 mv = modelViewMatrix * vec4(p, 1.0);
+          gl_Position = projectionMatrix * mv;
+          gl_PointSize = fract(aSeed * 7.13) > 0.78 ? 2.0 : 1.0;
+          vFade = smoothstep(-12.0, -2.0, p.y) * (0.25 + 0.45 * fract(aSeed * 5.7));
+        }`,
+      fragmentShader: /* glsl */ `uniform vec3 uColor; varying float vFade; ${BAYER_GLSL}
+        void main(){ if (vFade < bayer4(gl_FragCoord.xy)) discard; gl_FragColor = vec4(uColor * 0.55, 1.0); }`,
+    });
+    const silt = new THREE.Points(siltGeo, siltMat);
+    silt.frustumCulled = false;
+    g.add(silt);
+
+    // Something large, far down: a long low-poly silhouette a few percent off the fog colour.
+    const body = mergeGeometries([
+      new THREE.CylinderGeometry(0.0, 1.1, 3.2, 6).rotateZ(Math.PI / 2).translate(-2.6, 0, 0),
+      new THREE.CylinderGeometry(1.1, 0.7, 4.4, 6).rotateZ(Math.PI / 2).translate(1.2, 0, 0),
+      new THREE.BoxGeometry(1.6, 0.12, 2.8).translate(0.4, -0.2, 0),
+    ]);
+    const shadeMat = new THREE.MeshBasicMaterial({ color: PITCH.clone().lerp(SILT, 0.55), fog: false });
+    const shape = new THREE.Mesh(body, shadeMat);
+    shape.scale.setScalar(1.4);
+    shape.visible = false;
+    g.add(shape);
+    const period = 70 + rng() * 50;
+    const offset = rng() * period;
+    const span = width + 18;
+
     this.updaters.push((t) => {
-      const st = stepped(t, 12);
-      paths.forEach((f, i) => {
-        const ang = f.phase + st * f.speed;
-        p.set(Math.cos(ang) * f.a, f.y + Math.sin(ang * 3) * 0.08, f.cz + Math.sin(ang) * f.b);
-        const dx = -Math.sin(ang) * f.a * Math.sign(f.speed);
-        const dz = Math.cos(ang) * f.b * Math.sign(f.speed);
-        q.setFromAxisAngle(yAxis, Math.atan2(-dz, dx));
-        fish.setMatrixAt(i, m.compose(p, q, s));
-      });
-      fish.instanceMatrix.needsUpdate = true;
-      const pulse = Math.floor(stepped(t, 4) * 4 + base.x) % 6 === 0;
-      cyan.color.set(0x3ef0ff).multiplyScalar(pulse ? 0.9 : 1.25);
+      siltMat.uniforms.uTime.value = t;
+      // Crosses once per cycle, slowly, on a stepped clock; hidden the rest of the time.
+      const k = ((stepped(t, 8) + offset) % period) / 28;
+      shape.visible = k < 1;
+      if (!shape.visible) return;
+      shape.position.set(-span / 2 + k * span, -9.5 - Math.sin(k * Math.PI) * 1.5, depth * 0.62);
+      shape.rotation.y = Math.sin(k * 6) * 0.06;
     });
 
     this.group.add(g);
-    g.updateMatrixWorld(true);
-    this.addLight(g.localToWorld(new THREE.Vector3(0, 2.4, rz * 0.3)), 0x3ee8ff, 20, 12, { decay: 1.4, priority: 2 });
   }
 
   /**
@@ -849,7 +860,13 @@ export class Level {
     const strips = L();
     const halos: number[] = [];
     const growth: { pos: THREE.Vector3; tan: THREE.Vector3; out: THREE.Vector3; seed: number }[] = [];
+    // Sparse practical lighting: most of every wall stays in shadow. The prologue
+    // places its own few lights (a dying beacon, one cage lamp, a CRT).
     const lampEvery = this.theme === 'bio' ? 5 : 4;
+    const wallLamps = this.theme !== 'prologue';
+    const tubes = L();
+    const tubesFlicker = L();
+    const housings = L();
     const up = new THREE.Vector3(0, 1, 0);
     const one = new THREE.Vector3(1, 1, 1);
     const flickerSeed = 3.7 + this.offC * 0.31;
@@ -880,22 +897,31 @@ export class Level {
           const front = this.cellS(c + dc, r + dr);
           const along = dr !== 0 ? c + this.offC : r + this.offR;
           const nearDoor = DOOR_CHARS.has(this.cellS(c + tan.x, r + tan.z)) || DOOR_CHARS.has(this.cellS(c - tan.x, r - tan.z));
-          if (((along % lampEvery) + lampEvery) % lampEvery === 1 && PLAIN_FLOOR.has(front) && !nearDoor) {
-            put(plates, 0, 1.38, 0.03);
-            put(caps, 0, 1.6, 0.13);
-            put(caps, 0, 1.16, 0.13);
-            put(barsV, -0.11, 1.38, 0.23);
-            put(barsV, 0.11, 1.38, 0.23);
-            put(barsH, 0, 1.38, 0.24);
-            const flick = h % 5 === 0;
-            put(flick ? bulbsFlicker : bulbs, 0, 1.38, 0.13);
-            const hp = at(0, 1.38, 0.32);
-            halos.push(hp.x, hp.y, hp.z);
-            const lamp = this.addLight(at(0, 1.5, 1.0), AMBER_LAMP, 11, 9, { decay: 1.5, flicker: flick ? flickerSeed : 0 });
+          if (wallLamps && ((along % lampEvery) + lampEvery) % lampEvery === 1 && PLAIN_FLOOR.has(front) && !nearDoor) {
+            const flick = h % 4 === 0;
+            // Alternate cold fluorescent tubes and tungsten cage lamps along a wall.
+            const tube = Math.floor(along / lampEvery) % 2 === 0;
+            let lamp: LightSource;
+            if (tube) {
+              put(housings, 0, 1.98, 0.1);
+              put(flick ? tubesFlicker : tubes, 0, 1.9, 0.17);
+              lamp = this.addLight(at(0, 1.8, 1.0), FLUORO_LAMP, 18, 10, { decay: 1.5, flicker: flick ? flickerSeed : 0 });
+            } else {
+              put(plates, 0, 1.38, 0.03);
+              put(caps, 0, 1.6, 0.13);
+              put(caps, 0, 1.16, 0.13);
+              put(barsV, -0.11, 1.38, 0.23);
+              put(barsV, 0.11, 1.38, 0.23);
+              put(barsH, 0, 1.38, 0.24);
+              put(flick ? bulbsFlicker : bulbs, 0, 1.38, 0.13);
+              const hp = at(0, 1.38, 0.32);
+              halos.push(hp.x, hp.y, hp.z);
+              lamp = this.addLight(at(0, 1.5, 1.0), AMBER_LAMP, 16, 9, { decay: 1.5, flicker: flick ? flickerSeed : 0 });
+            }
             if (this.theme === 'security') {
               this.darkLamps.push({ src: lamp, on: lamp.intensity });
               // Red emergency strip at ankle height under every dead lamp.
-              this.emergency.push(this.addLight(at(0, 0.6, 0.9), 0xff3a22, 7, 8, { decay: 1.5 }));
+              this.emergency.push(this.addLight(at(0, 0.6, 0.9), 0x9e2a22, 7, 8, { decay: 1.5 }));
               put(strips, 0, 0.3, 0.06);
             }
           } else if (h % 5 === 2) {
@@ -908,9 +934,9 @@ export class Level {
       }
     }
 
-    const darkMetal = occluding(toon({ map: Pix.plain(0x2e2823, 0.5) }));
-    const midMetal = occluding(toon({ map: Pix.plain(0x564b40, 0.55) }));
-    this.instancedM(new THREE.BoxGeometry(CELL, 0.16, 0.08), toon({ color: 0x14110f }), base);
+    const darkMetal = occluding(toon({ map: Pix.plain(0x1d2627, 0.5) }));
+    const midMetal = occluding(toon({ map: Pix.plain(0x3a4443, 0.55) }));
+    this.instancedM(new THREE.BoxGeometry(CELL, 0.16, 0.08), toon({ color: 0x0c1012 }), base);
     const pipeGeo = (r: number) => new THREE.CylinderGeometry(r, r, CELL, 6).rotateZ(Math.PI / 2);
     this.instancedM(pipeGeo(0.09), occluding(toon({ map: Pix.pipe('brass') })), pipeA, true);
     this.instancedM(pipeGeo(0.065), occluding(toon({ map: Pix.pipe('iron') })), pipeB, true);
@@ -923,24 +949,36 @@ export class Level {
     this.instancedM(new THREE.BoxGeometry(0.035, 0.4, 0.035), darkMetal, barsV);
     this.instancedM(new THREE.BoxGeometry(0.26, 0.035, 0.035), darkMetal, barsH);
     const bulbGeo = new THREE.BoxGeometry(0.17, 0.24, 0.15);
-    const bulbMat = occluding(hdr(0xffb45a, 2.8));
-    const bulbFlickerMat = occluding(hdr(0xffb45a, 2.8));
+    const bulbMat = occluding(hdr(0xb87d3b, 2.2));
+    const bulbFlickerMat = occluding(hdr(0xb87d3b, 2.2));
     this.instancedM(bulbGeo, bulbMat, bulbs);
     this.instancedM(bulbGeo, bulbFlickerMat, bulbsFlicker);
-    const on = new THREE.Color(0xffb45a).multiplyScalar(2.8);
-    const off = new THREE.Color(0xffb45a).multiplyScalar(0.5);
+    const on = new THREE.Color(0xb87d3b).multiplyScalar(2.2);
+    const off = new THREE.Color(0xb87d3b).multiplyScalar(0.4);
+    // Fluorescent tubes: a long, thin cold bar under a dark housing.
+    this.instancedM(new THREE.BoxGeometry(1.34, 0.1, 0.16), darkMetal, housings);
+    const tubeGeo = new THREE.BoxGeometry(1.16, 0.06, 0.06);
+    const tubeMat = occluding(hdr(0xb8d4ce, 1.6));
+    const tubeFlickerMat = occluding(hdr(0xb8d4ce, 1.6));
+    this.instancedM(tubeGeo, tubeMat, tubes);
+    this.instancedM(tubeGeo, tubeFlickerMat, tubesFlicker);
+    const tubeOn = new THREE.Color(0xb8d4ce).multiplyScalar(1.6);
+    const tubeOff = new THREE.Color(0xb8d4ce).multiplyScalar(0.25);
     this.updaters.push((t) => {
-      if (this.powered) bulbFlickerMat.color.copy(flickerDim(t, flickerSeed, this.stageIntensity) ? off : on);
+      if (!this.powered) return;
+      const dim = flickerDim(t, flickerSeed, this.stageIntensity);
+      bulbFlickerMat.color.copy(dim ? off : on);
+      tubeFlickerMat.color.copy(dim ? tubeOff : tubeOn);
     });
-    this.lampMats.push({ mat: bulbMat, on: on.clone() }, { mat: bulbFlickerMat, on: on.clone() });
+    this.lampMats.push({ mat: bulbMat, on: on.clone() }, { mat: bulbFlickerMat, on: on.clone() }, { mat: tubeMat, on: tubeOn.clone() }, { mat: tubeFlickerMat, on: tubeOn.clone() });
     if (strips.length) {
-      const stripMat = occluding(hdr(0xff2a1a, 1.6));
+      const stripMat = occluding(hdr(0x9e2a22, 1.6));
       this.instancedM(new THREE.BoxGeometry(1.2, 0.06, 0.05), stripMat, strips);
-      this.updaters.push((t) => stripMat.color.set(0xff2a1a).multiplyScalar(this.powered ? 0.25 : Math.floor(stepped(t, 2) * 2) % 2 ? 1.6 : 1.1));
+      this.updaters.push((t) => stripMat.color.set(0x9e2a22).multiplyScalar(this.powered ? 0.25 : Math.floor(stepped(t, 2) * 2) % 2 ? 1.6 : 1.1));
     }
     buildWallGrowth(this, growth);
     for (const k of [0, 1] as const) {
-      const side = occluding(toon({ map: Pix.plain(0x403830, 0.5) }));
+      const side = occluding(toon({ map: Pix.plain(0x283333, 0.5) }));
       this.instancedM(new THREE.BoxGeometry(0.44, 0.54, 0.14), [side, side, side, side, occluding(toon({ map: Pix.wallBox(k) })), side], boxes[k]);
     }
     if (halos.length) {
@@ -978,7 +1016,7 @@ export class Level {
     if (front) {
       // Doors in a camera-side wall are cut down like the wall itself.
       H = FRONT_WALL_HEIGHT + 0.15;
-      const frameMat = toon({ map: Pix.plain(0x2e2823, 0.5) });
+      const frameMat = toon({ map: Pix.plain(0x1d2627, 0.5) });
       for (const side of [-1, 1]) {
         const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.3, H + 0.2, CELL), frameMat);
         jamb.position.set(side * (CELL / 2 - 0.15), (H + 0.2) / 2, 0);
@@ -992,7 +1030,7 @@ export class Level {
       door.add(bulb);
       if (ch === 'Z' || ch === 'I') {
         // Hull floodlight on the trench side of each airlock.
-        this.addLight(pos.clone().addScaledVector(facing, -CELL * 1.3).setY(2.2), 0x7ef9e6, 9, 10, { decay: 1.5, priority: 2 });
+        this.addLight(pos.clone().addScaledVector(facing, -CELL * 1.3).setY(2.2), 0x6e827e, 9, 10, { decay: 1.5, priority: 2 });
       }
     } else {
       // Heavy bulkhead: the whole wall cell becomes a frame around a chamfered opening.
@@ -1012,7 +1050,7 @@ export class Level {
       const frameGeo = new THREE.ExtrudeGeometry(frameShape, { depth: CELL, bevelEnabled: false });
       frameGeo.translate(0, 0, -CELL / 2);
       const wallTex = spanTexture(Pix.wall(0), CELL, WALL_HEIGHT);
-      const frame = new THREE.Mesh(frameGeo, [occluding(toon({ map: wallTex })), occluding(toon({ map: Pix.plain(0x1e1a17, 0.6) }))]);
+      const frame = new THREE.Mesh(frameGeo, [occluding(toon({ map: wallTex })), occluding(toon({ map: Pix.plain(0x121a1c, 0.6) }))]);
       frame.castShadow = frame.receiveShadow = true;
       door.add(frame);
       const cap = new THREE.Mesh(new THREE.BoxGeometry(CELL, 0.04, CELL), occluding(toon({ map: Pix.wallTop() })));
@@ -1027,20 +1065,20 @@ export class Level {
       openingPath(ow, oh, och, rimHole);
       rimShape.holes.push(rimHole);
       const rimGeo = new THREE.ExtrudeGeometry(rimShape, { depth: 0.14, bevelEnabled: false });
-      const rim = new THREE.Mesh(rimGeo, occluding(toon({ map: Pix.plain(0x706252, 0.45) })));
+      const rim = new THREE.Mesh(rimGeo, occluding(toon({ map: Pix.plain(0x48534f, 0.45) })));
       rim.position.z = CELL / 2;
       rim.castShadow = true;
       door.add(rim);
       for (const x of [-(ow / 2 + m / 2), ow / 2 + m / 2])
         for (const y of [0.4, 1.0, 1.5]) {
-          const bolt = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.04), toon({ color: 0x8f7f6a }));
+          const bolt = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.04), toon({ color: 0x566360 }));
           bolt.position.set(x, y, CELL / 2 + 0.16);
           door.add(bolt);
         }
       // Caged status lamp over the door.
       const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.12, 0.12), occluding(hdr(lamp, 2.4)));
       bulb.position.set(0, oh + m + 0.12, CELL / 2 + 0.1);
-      const hood = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.06, 0.22), toon({ color: 0x2e2823 }));
+      const hood = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.06, 0.22), toon({ color: 0x1d2627 }));
       hood.position.set(0, oh + m + 0.21, CELL / 2 + 0.1);
       door.add(bulb, hood);
       if (!isEast) {
@@ -1052,7 +1090,7 @@ export class Level {
       openingPath(ow - 0.02, oh - 0.01, och, panelShape);
       const panelGeo = new THREE.ExtrudeGeometry(panelShape, { depth: 0.26, bevelEnabled: false });
       panelGeo.translate(0, 0, -0.13);
-      panel = new THREE.Mesh(panelGeo, [toon({ map: spanTexture(Pix.door(lamp), ow, oh) }), toon({ color: 0x2e2823 })]);
+      panel = new THREE.Mesh(panelGeo, [toon({ map: spanTexture(Pix.door(lamp), ow, oh) }), toon({ color: 0x1d2627 })]);
     }
     panel.castShadow = panel.receiveShadow = true;
     door.add(panel);
@@ -1061,14 +1099,14 @@ export class Level {
 
     if (isEast) {
       // Rotating hazard beacon on top of the unpowered East bulkhead.
-      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 0.16, 6), toon({ color: 0x2e2823 }));
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 0.16, 6), toon({ color: 0x1d2627 }));
       base.position.set(0, H + 0.08, CELL * 0.25);
       door.add(base);
       const domeMat = hdr(PAL.red, 2);
       const dome = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.2, 0.22, 6), domeMat);
       dome.position.set(0, H + 0.26, CELL * 0.25);
       door.add(dome);
-      const beam = new THREE.Mesh(new THREE.ConeGeometry(0.9, 3.2, 8, 1, true), ditherShaftMaterial(0xff3020, 0.55));
+      const beam = new THREE.Mesh(new THREE.ConeGeometry(0.9, 3.2, 8, 1, true), ditherShaftMaterial(0x9e2a22, 0.55));
       beam.geometry.translate(0, -1.6, 0);
       beam.geometry.rotateZ(Math.PI / 2);
       const spinner = new THREE.Group();
@@ -1076,7 +1114,7 @@ export class Level {
       spinner.add(beam);
       door.add(spinner);
       door.updateMatrixWorld(true);
-      const src = this.addLight(door.localToWorld(new THREE.Vector3(0, H + 0.3, CELL * 0.9)), 0xff2a2a, 10, 12, { decay: 1.6, priority: 3 });
+      const src = this.addLight(door.localToWorld(new THREE.Vector3(0, H + 0.3, CELL * 0.9)), 0xb0302a, 10, 12, { decay: 1.6, priority: 3 });
       const red = new THREE.Color(PAL.red).multiplyScalar(2);
       const red0 = new THREE.Color(PAL.red0).multiplyScalar(1.4);
       this.updaters.push((t) => {
@@ -1084,7 +1122,7 @@ export class Level {
           // Powered: beacon stops, lamp goes steady green.
           spinner.visible = false;
           domeMat.color.set(PAL.green).multiplyScalar(2);
-          src.color.set(0x4ade80);
+          src.color.set(0x4e9a62);
           src.intensity = 4;
           return;
         }
@@ -1140,7 +1178,7 @@ export class Level {
         this.spawns[ch] = p;
         break;
       case '8':
-        this.droneSpawns.push({ pos: p, light: this.addLight(p.clone().setY(1.4), 0xff3020, 5, 7, { decay: 1.6, priority: 3 }) });
+        this.droneSpawns.push({ pos: p, light: this.addLight(p.clone().setY(1.4), 0x9e2a22, 5, 7, { decay: 1.6, priority: 3 }) });
         break;
       case 't':
         buildSpecimenTank(this, p);
@@ -1209,12 +1247,29 @@ export class Level {
       case 'U':
         this.buildTurbine(p);
         break;
+      // ---- prologue (Docking Bay 04) ----
+      case '?':
+        this.pickups.set('scanner', buildScannerLocker(this, c, r, p));
+        break;
+      case ';':
+        buildDepthGauge(this, c, r, p);
+        break;
+      case '<':
+        buildBreaker(this, c, r, p);
+        break;
+      case '(':
+        buildGuardDesk(this, c, r, p);
+        break;
+      case 'l':
+        this.spawns['l'] = p.clone();
+        buildLadder(this, c, r, p);
+        break;
     }
   }
 
-  /** Overhead lamp: no fixture in a ceiling-less diorama, just a warm pool of light that browns out under stress. */
+  /** Overhead cage lamp: no fixture in a ceiling-less diorama, just a dim tungsten pool that browns out under stress. */
   private buildLamp(p: THREE.Vector3): void {
-    this.addLight(new THREE.Vector3(p.x, 5.2, p.z), 0xffb070, 42, 17, { decay: 1.5, flicker: (p.x * 13.7 + p.z * 3.1) % 17 });
+    this.addLight(new THREE.Vector3(p.x, 5.2, p.z), 0xc8914f, 46, 17, { decay: 1.5, flicker: 1 + ((p.x * 13.7 + p.z * 3.1) % 17) });
   }
 
   /**
@@ -1225,9 +1280,9 @@ export class Level {
     const style = this.def.consoles?.[ch] ?? DEFAULT_STYLE[ch];
     const g = new THREE.Group();
     g.position.copy(p);
-    const shellCol: Partial<Record<ConsoleStyle, number>> = { core: 0x4a2e1c, bio: 0x2a3a30, med: 0x4a5258, cctv: 0x2a3040, sonar: 0x2a3040, pump: 0x3a3428 };
-    const shell = toon({ map: Pix.plain(shellCol[style] ?? 0x2e2823, 0.5) });
-    const dark = toon({ map: Pix.plain(0x1e1a17, 0.6) });
+    const shellCol: Partial<Record<ConsoleStyle, number>> = { core: 0x4a2e1c, bio: 0x2a3a30, med: 0x4a5258, cctv: 0x232c30, sonar: 0x232c30, pump: 0x3a3428 };
+    const shell = toon({ map: Pix.plain(shellCol[style] ?? 0x1d2627, 0.5) });
+    const dark = toon({ map: Pix.plain(0x121a1c, 0.6) });
     const desk = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.8, 0.9), shell);
     desk.position.set(0, 0.4, 0.05);
     desk.castShadow = desk.receiveShadow = true;
@@ -1257,7 +1312,7 @@ export class Level {
     g.add(desk, deck, monitor, hood, screen, gauges, aux);
     this.group.add(g);
     this.collision.addBox(p.x, p.z - 0.1, 2.1, 1.2);
-    const light = this.addLight(new THREE.Vector3(p.x, 1.5, p.z + 1.7), 0x5dffa8, 4, 6, { decay: 1.5, priority: 1 });
+    const light = this.addLight(new THREE.Vector3(p.x, 1.5, p.z + 1.7), 0x4e9a62, 4, 6, { decay: 1.5, priority: 1 });
     const ref: ConsoleRef = { ch, style, pos: p.clone(), mode: style === 'status' || style === 'bio' || style === 'med' || style === 'log' || style === 'sonar' ? 'idle' : 'alert', p: pc, tex, next: 0, light };
     this.consoles.set(ch, ref);
     this.updaters.push((t) => this.drawConsole(ref, t));
@@ -1277,7 +1332,7 @@ export class Level {
     const g = new THREE.Group();
     g.position.copy(p).addScaledVector(side, CELL / 2 - 0.42);
     g.rotation.y = Math.atan2(-side.x, -side.z);
-    const body = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.95, 0.8), toon({ color: 0x0b3b45 }));
+    const body = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.95, 0.8), toon({ color: 0x283333 }));
     body.position.y = 0.975;
     body.castShadow = body.receiveShadow = true;
     g.add(body);
@@ -1300,10 +1355,10 @@ export class Level {
     tank.position.y = 1.0;
     tank.castShadow = tank.receiveShadow = true;
     g.add(tank);
-    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.62, 0.3, 8), toon({ color: 0x8597ab }));
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.62, 0.3, 8), toon({ color: 0x566360 }));
     cap.position.y = 2.15;
     g.add(cap);
-    const valve = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.12, 0.3), toon({ color: 0xe0453a }));
+    const valve = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.12, 0.3), toon({ color: 0x9e2a22 }));
     valve.position.y = 2.36;
     g.add(valve);
     this.group.add(g);
@@ -1315,12 +1370,12 @@ export class Level {
     const g = new THREE.Group();
     g.position.copy(p).addScaledVector(side, 0.45);
     g.rotation.y = Math.atan2(-side.x, -side.z);
-    const seat = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.18, 0.7), toon({ map: Pix.plain(0x8b3a2e, 0.55) }));
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.18, 0.7), toon({ map: Pix.plain(0x4e2a1e, 0.55) }));
     seat.position.y = 0.5;
     seat.castShadow = seat.receiveShadow = true;
     g.add(seat);
     for (const x of [-0.8, 0.8]) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.45, 0.55), toon({ color: 0x2a3646 }));
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.45, 0.55), toon({ color: 0x1d2627 }));
       leg.position.set(x, 0.22, 0);
       g.add(leg);
     }
@@ -1331,14 +1386,14 @@ export class Level {
   private buildPlanter(p: THREE.Vector3): void {
     const g = new THREE.Group();
     g.position.copy(p);
-    const pot = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.6, 1.5), toon({ map: Pix.plain(0x5a6b80, 0.45) }));
+    const pot = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.6, 1.5), toon({ map: Pix.plain(0x3a4443, 0.45) }));
     pot.position.y = 0.3;
     pot.castShadow = pot.receiveShadow = true;
     g.add(pot);
     const soil = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.05, 1.3), toon({ color: 0x1e1712 }));
     soil.position.y = 0.6;
     g.add(soil);
-    const stemMat = toon({ color: 0x245a4a });
+    const stemMat = toon({ color: 0x2a4844 });
     const glowA = glow(PAL.teal3);
     const glowB = glow(PAL.violet);
     const stems: THREE.Group[] = [];
@@ -1368,7 +1423,7 @@ export class Level {
   }
 
   private buildDebris(p: THREE.Vector3): void {
-    const mat = toon({ map: Pix.plain(0x3d4b5e, 0.5) });
+    const mat = toon({ map: Pix.plain(0x283333, 0.5) });
     const panel = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.08, 1.4), mat);
     panel.position.set(p.x, 0.35, p.z);
     panel.rotation.set(0.35, 0.4, 0.2);
@@ -1380,7 +1435,7 @@ export class Level {
       chunk.rotation.y = i;
       this.group.add(chunk);
     }
-    const cable = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.8, 0.06), toon({ color: 0x18181b }));
+    const cable = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.8, 0.06), toon({ color: 0x0c1012 }));
     cable.position.set(p.x + 0.4, 2.6, p.z - 0.3);
     cable.rotation.z = 0.15;
     this.group.add(cable);
@@ -1404,7 +1459,7 @@ export class Level {
     s.light.intensity = 4;
     const fg = s.mode === 'alert' ? PAL.red : s.mode === 'ok' ? PAL.green : PAL.crt3;
     const head = s.mode === 'alert' ? PAL.red0 : s.mode === 'ok' ? PAL.green0 : PAL.crt1;
-    s.light.color.set(s.mode === 'alert' ? 0xff5a48 : s.mode === 'ok' ? 0x5dff8a : 0x5dffa8);
+    s.light.color.set(s.mode === 'alert' ? 0xb0302a : s.mode === 'ok' ? 0x4e9a62 : 0x4e9a62);
     const blinkOn = Math.floor(t * 2) % 2 === 0;
     const step = Math.floor(t * 8);
     p.fill(PAL.crt0).rect(0, 0, 64, 6, head).rect(2, 2, 26, 2, fg);
@@ -1474,7 +1529,7 @@ export class Level {
     this.tablePos.copy(p);
     const g = new THREE.Group();
     g.position.copy(p);
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.65, 0.85, 10), toon({ map: Pix.plain(0x403830, 0.5) }));
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.65, 0.85, 10), toon({ map: Pix.plain(0x283333, 0.5) }));
     base.position.y = 0.425;
     base.castShadow = base.receiveShadow = true;
     g.add(base);
@@ -1508,7 +1563,7 @@ export class Level {
     emblem.position.set(p.x, 0.012, p.z);
     this.group.add(emblem);
     this.collision.addCircle(p.x, p.z, 1.6);
-    this.addLight(new THREE.Vector3(p.x, 1.8, p.z), 0x3ee8ff, 8, 8, { decay: 1.6, priority: 1 });
+    this.addLight(new THREE.Vector3(p.x, 1.8, p.z), 0x6e827e, 8, 8, { decay: 1.6, priority: 1 });
     this.updaters.push((t) => {
       const st = stepped(t, 8);
       holo.rotation.y = st * 0.5;
@@ -1536,7 +1591,7 @@ export class Level {
 
   private buildVent(p: THREE.Vector3, phase: 0 | 1): void {
     this.vents.push({ pos: p.clone(), phase });
-    const grill = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.78, 0.08, 8), toon({ color: 0x1e1a17 }));
+    const grill = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.78, 0.08, 8), toon({ color: 0x121a1c }));
     grill.position.set(p.x, 0.03, p.z);
     grill.receiveShadow = true;
     this.group.add(grill);
@@ -1557,19 +1612,19 @@ export class Level {
     const g = new THREE.Group();
     g.position.copy(p).addScaledVector(side, 0.5);
     g.rotation.y = Math.atan2(-side.x, -side.z);
-    const board = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.6, 0.12), toon({ map: Pix.plain(0x3d4b5e, 0.5) }));
+    const board = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.6, 0.12), toon({ map: Pix.plain(0x283333, 0.5) }));
     board.position.y = 1.1;
     g.add(board);
     for (const x of [-0.5, 0.5]) {
-      const hook = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.3), toon({ color: 0x8597ab }));
+      const hook = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.3), toon({ color: 0x566360 }));
       hook.position.set(x, 1.3, 0.15);
       g.add(hook);
     }
     // The welder itself: amber body, steel nozzle, teal power cell.
     const tool = new THREE.Group();
     tool.position.set(0, 1.15, 0.3);
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.3, 0.26), toon({ color: 0xd97706 }));
-    const nozzle = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.1, 0.1), toon({ color: 0xc3d0dc }));
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.3, 0.26), toon({ color: 0x7d5530 }));
+    const nozzle = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.1, 0.1), toon({ color: 0x8e9c98 }));
     nozzle.position.x = 0.62;
     const cell = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.18, 0.28), glow(PAL.teal2));
     cell.position.x = -0.3;
@@ -1604,12 +1659,12 @@ export class Level {
     this.o2Stations.push(p.clone());
     const g = new THREE.Group();
     g.position.copy(p);
-    const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 1.6, 8), toon({ color: 0xc3d0dc }));
+    const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 1.6, 8), toon({ color: 0x8e9c98 }));
     tank.position.y = 0.8;
     tank.castShadow = true;
     const band = new THREE.Mesh(new THREE.CylinderGeometry(0.47, 0.47, 0.18, 8), glow(PAL.teal2));
     band.position.y = 1.1;
-    const mask = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.24, 0.16), toon({ color: 0x18181b }));
+    const mask = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.24, 0.16), toon({ color: 0x0c1012 }));
     mask.position.set(0.45, 0.9, 0);
     g.add(tank, band, mask);
     this.group.add(g);
@@ -1620,7 +1675,7 @@ export class Level {
   private buildPylon(p: THREE.Vector3): void {
     const g = new THREE.Group();
     g.position.copy(p);
-    const tower = new THREE.Mesh(new THREE.BoxGeometry(0.5, 2.2, 0.5), toon({ map: Pix.plain(0x3d4b5e, 0.5) }));
+    const tower = new THREE.Mesh(new THREE.BoxGeometry(0.5, 2.2, 0.5), toon({ map: Pix.plain(0x283333, 0.5) }));
     tower.position.y = 1.1;
     tower.castShadow = true;
     g.add(tower);
@@ -1660,19 +1715,19 @@ export class Level {
     this.corePos = p.clone();
     const g = new THREE.Group();
     g.position.copy(p);
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.3, 0.6, 10), toon({ map: Pix.plain(0x2a3646, 0.5) }));
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.3, 0.6, 10), toon({ map: Pix.plain(0x1d2627, 0.5) }));
     base.position.y = 0.3;
     base.castShadow = base.receiveShadow = true;
     const coreMat = glow(PAL.rust0);
     const column = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 3.2, 8), coreMat);
     column.position.y = 2.1;
     // Small cap so the glowing column stays visible from the high camera angle.
-    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 1.0, 0.35, 8), toon({ map: Pix.plain(0x3d4b5e, 0.5) }));
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 1.0, 0.35, 8), toon({ map: Pix.plain(0x283333, 0.5) }));
     cap.position.y = 3.85;
     cap.castShadow = true;
     g.add(base, column, cap);
     const rings: THREE.Mesh[] = [];
-    const ringMat = toon({ color: 0xb07a48 });
+    const ringMat = toon({ color: 0x7f4a30 });
     for (let i = 0; i < 3; i++) {
       const ring = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.3, 0.1, 8, 1, true), ringMat);
       ring.material.side = THREE.DoubleSide;
@@ -1700,13 +1755,13 @@ export class Level {
   private buildTurbine(p: THREE.Vector3): void {
     const g = new THREE.Group();
     g.position.copy(p);
-    const housing = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 0.5, 8, 1, true), toon({ color: 0x3d4b5e }));
+    const housing = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 0.5, 8, 1, true), toon({ color: 0x283333 }));
     housing.material.side = THREE.DoubleSide;
     housing.position.y = 0.3;
     const hub = new THREE.Group();
     hub.position.y = 0.35;
     for (let i = 0; i < 4; i++) {
-      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.05, 0.22), toon({ color: 0x8597ab }));
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.05, 0.22), toon({ color: 0x566360 }));
       blade.position.x = 0.38;
       const arm = new THREE.Group();
       arm.rotation.y = (i / 4) * Math.PI * 2;
@@ -1725,7 +1780,7 @@ export class Level {
     g.position.copy(p);
     const along = SOLID.has(this.cell(c - 1, r)) && SOLID.has(this.cell(c + 1, r)) ? 'x' : 'z';
     g.rotation.y = along === 'x' ? 0 : Math.PI / 2;
-    const rust = toon({ map: Pix.plain(0x8b4a2b, 0.45) });
+    const rust = toon({ map: Pix.plain(0x6e3b26, 0.45) });
     for (let i = -3; i <= 3; i++) {
       const bar = new THREE.Mesh(new THREE.BoxGeometry(0.12, WALL_HEIGHT, 0.12), rust);
       bar.position.set(i * 0.27, WALL_HEIGHT / 2, 0);
@@ -1753,7 +1808,7 @@ export class Level {
     crack.position.copy(pos);
     crack.lookAt(pos.clone().add(dir));
     this.group.add(crack);
-    const patch = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 0.08), toon({ map: Pix.plain(0xb07a48, 0.5) }));
+    const patch = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 0.08), toon({ map: Pix.plain(0x7f4a30, 0.5) }));
     patch.position.copy(pos).addScaledVector(dir, 0.04);
     patch.lookAt(patch.position.clone().add(dir));
     patch.visible = false;
@@ -1797,7 +1852,7 @@ export class Level {
     group.visible = false;
     this.group.add(group);
     // Visible weld patch, shown once repaired (stays visible without scanning).
-    const patch = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.34, 0.08), toon({ map: Pix.plain(0xb07a48, 0.5) }));
+    const patch = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.34, 0.08), toon({ map: Pix.plain(0x7f4a30, 0.5) }));
     patch.position.set((cutA + cutB) / 2, 1.03, z + 0.04);
     patch.visible = false;
     this.group.add(patch);

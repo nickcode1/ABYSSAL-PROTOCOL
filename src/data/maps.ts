@@ -22,9 +22,13 @@
  *             j  mag-tether rig      h  drain lever (cradle gantry)    s  escape sub
  *  Security:  @  security camera (wall)   |  laser tripwire   8  security drone   z  sonar plot
  *  Trench:    ,  seabed   +  catwalk   r  rock   y  coral   ^  black smoker
+ *  Prologue:  ?  open emergency locker (Diagnostic Scanner)   ;  cracked depth gauge (wall)
+ *             <  blown junction box + breaker (wall)            (  guard desk, cooling coffee
+ *             l  access ladder down from the upper docking ring (Atrium arrival point)
  *
  *  Doors: N/S/Y wing bulkheads · D East · K closet · E decon · M dive locker
  *         Z specimen airlock · I dock airlock · n N-3 · F bridge
+ *         ! severed skiff lock · q MAINT-04 · 9 bulkhead D4-2 · 0 pressure-wheel hatch · $ sealed emergency bulkhead
  *  (space) open water / void
  */
 export const CELL = 2;
@@ -32,10 +36,10 @@ export const WALL_HEIGHT = 2.5;
 /** Walls between the camera and the room are cut down so you can see inside (diorama cutaway). */
 export const FRONT_WALL_HEIGHT = 0.7;
 
-export type ChunkId = 'atrium' | 'east' | 'west' | 'trench' | 'south' | 'north';
+export type ChunkId = 'atrium' | 'east' | 'west' | 'trench' | 'south' | 'north' | 'prologue';
 
 /** Wing dressing: wall/lamp style, ambient level and the special builders a chunk uses. */
-export type Theme = 'station' | 'bio' | 'dock' | 'security' | 'exterior';
+export type Theme = 'station' | 'bio' | 'dock' | 'security' | 'exterior' | 'prologue';
 
 /** What a console's screen shows and how it's tinted. */
 export type ConsoleStyle = 'status' | 'relay' | 'core' | 'bio' | 'med' | 'pump' | 'cctv' | 'sonar' | 'log';
@@ -53,7 +57,7 @@ export interface ChunkDef {
 
 const ATRIUM: string[] = [
   '####WWWWW###N###WWWWW########',
-  '#k.....................o#...#',
+  '#k...................l.o#...#',
   '#k......C.......p.......K..w#',
   '#k....L...........L.....#...#',
   '#BB...........1.........##############',
@@ -172,6 +176,25 @@ const SOUTH: string[] = [
   '#####################################',
 ];
 
+/**
+ * Prologue — Upper Docking Ring, Bay 04. A single sealed route on the upper
+ * deck, minutes after the blast: wrecked airlock (west) → flooded observation
+ * catwalk (glass on the north wall, trench beyond) → security checkpoint
+ * (east) → pressure-wheel hatch and ladder down to the Central Atrium.
+ * Deliberately not joined to the station grid: the hatch is a fade transition.
+ */
+const PROLOGUE: string[] = [
+  '                      ####0####',
+  '###!####              #.C...(.#',
+  '#====;=##WWWWW###WWWW##.......#',
+  '#=x====#=======<=::::=9.......#',
+  '#======q=========::::=#...c...$',
+  '#=P====#####$##########..L....#',
+  '#=====?#              #......B#',
+  '#======#              #########',
+  '###$####',
+];
+
 /** Sonar & Comms. Dark until Sparks restores power. */
 const NORTH: string[] = [
   '############ #WWWWWWWWW# ############',
@@ -213,6 +236,8 @@ export const CHUNKS: ChunkDef[] = [
   { id: 'trench', name: 'Calypso Trench — Exterior', offset: { c: -36, r: 17 }, grid: TRENCH, theme: 'exterior' },
   { id: 'south', name: 'South Wing — Submersible Dock', offset: { c: 0, r: 13 }, grid: SOUTH, theme: 'dock', consoles: { C: 'pump' } },
   { id: 'north', name: 'North Wing — Sonar & Comms', offset: { c: 0, r: -30 }, grid: NORTH, theme: 'security', consoles: { C: 'cctv', R: 'log', Q: 'sonar', d: 'log', e: 'status' } },
+  // Upper deck, far from the lower wings: nothing else is ever drawn beyond its glass.
+  { id: 'prologue', name: 'Docking Bay 04 — Upper Ring', offset: { c: 46, r: -34 }, grid: PROLOGUE, theme: 'prologue', consoles: { C: 'log' } },
 ];
 
 export interface DoorInfo {
@@ -239,6 +264,25 @@ export const DOORS: Record<string, DoorInfo> = {
   I: { label: 'S-X', sub: 'DOCK AIRLOCK', sealed: '', small: true, lamp: '#2ec4b6' },
   n: { label: 'N-3', sub: 'COMMS & SECURITY', sealed: 'Sealed by hand during the surge. Clearance [CORRUPTED]. Something heavy is wedged against it from inside.', small: true, lamp: '#e0453a' },
   F: { label: 'BRIDGE', sub: 'COMMAND', sealed: 'COMMAND BRIDGE LOCKDOWN — DIRECTOR CLEARANCE REQUIRED.', small: true, lamp: '#e0453a' },
+  // ---- Prologue: Docking Bay 04 ----
+  '!': { label: 'SKIFF LOCK', sub: 'UMBILICAL 04', sealed: '', small: true, lamp: '#9E2A22' },
+  q: {
+    label: 'MAINT-04',
+    sub: 'SERVICE ROUTE',
+    sealed: 'MAINT-04 is in emergency mode: "DIAGNOSTIC TOOL REQUIRED TO CYCLE." There is an emergency locker hanging open by the east wall.',
+    face: 'w',
+    small: true,
+    lamp: '#B87D3B',
+  },
+  '9': { label: 'D4-2', sub: 'SECURITY CHECKPOINT', sealed: 'No power. The servo does not even click.', face: 'w', lamp: '#9E2A22' },
+  '0': { label: 'HATCH', sub: 'ATRIUM DESCENT', sealed: '', small: true, lamp: '#9E2A22' },
+  $: {
+    label: 'SEALED',
+    sub: 'EMERGENCY BULKHEAD',
+    sealed: 'EMERGENCY BULKHEAD — SEALED AFTER BREACH EVENT. It will not cycle until this deck re-pressurises.',
+    small: true,
+    lamp: '#9E2A22',
+  },
 };
 
 export const DOOR_CHARS = new Set(Object.keys(DOORS));
