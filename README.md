@@ -1,7 +1,7 @@
 # Abyssal Protocol
 
-Top-down 2.5D mystery-adventure aboard **Station Erebus-9**, 6,000 m down in the Calypso Trench.
-The look is modern-retro pixel 3D: a low-res render, crisp nearest-neighbour textures, toon lighting, dithering and 10 FPS stepped animation.
+Mystery-adventure aboard **Station Erebus-9**, 6,000 m down in the Calypso Trench.
+
 The game uses vanilla Three.js, TypeScript and Vite. Audio and assets are procedural, so it makes no network calls at runtime and can be wrapped in Electron or Tauri.
 
 ## Run
