@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { CollisionWorld } from '../core/Collision';
 import { mulberry32 } from '../core/rng';
 import { CELL, DOOR_CHARS, DOORS, EXTERIOR_CHARS, FRONT_WALL_HEIGHT, WALL_HEIGHT, stationLookup, type ChunkDef, type ChunkId, type ConsoleStyle, type DoorInfo, type Theme } from '../data/maps';
-import { BAYER_GLSL, glow, hdr, occluding, stepped, toon } from '../graphics/materials';
+import { BAYER_GLSL, glow, hdr, occluding, stepped, toon, worldSizedPoints } from '../graphics/materials';
 import { BRIEF, PAL, PixelCanvas, PixelTextureGenerator as Pix } from '../graphics/PixelTextureGenerator';
 import { flickerDim, type LightSource } from './LightPool';
 import { buildBreaker, buildDepthGauge, buildGuardDesk, buildLadder, buildScannerLocker, decoratePrologue } from './build/prologue';
@@ -93,26 +93,28 @@ function ditherShaftMaterial(color: number, opacity: number): THREE.ShaderMateri
     vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
     fragmentShader: `uniform vec3 uColor; uniform float uOpacity; varying vec2 vUv; ${BAYER_GLSL}
       void main(){ float a = uOpacity * pow(clamp(vUv.y, 0.0, 1.0), 1.4);
-        if (a < bayer4(gl_FragCoord.xy)) discard;
-        gl_FragColor = vec4(uColor * 0.32, 1.0); }`,
+        gl_FragColor = vec4(uColor * 0.32 * a, 1.0); }`,
   });
 }
 
-/** Screen-door glass: fresnel rim + diagonal glints, ordered-dithered so it never needs sorting. */
+/**
+ * Observation glass: a faint cold tint, brighter toward the top of the pane,
+ * with thin diagonal glints. Smooth alpha (no dither) and no depth write, so it
+ * never gets ink outlines and the trench shows through cleanly.
+ */
 function viewportGlassMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     side: THREE.DoubleSide,
+    transparent: true,
+    depthWrite: false,
     uniforms: { uColor: { value: new THREE.Color(0x6e827e) } },
-    vertexShader: /* glsl */ `varying vec3 vN; varying vec3 vW;
-      void main(){ vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
-    fragmentShader: /* glsl */ `uniform vec3 uColor; varying vec3 vN; varying vec3 vW; ${BAYER_GLSL}
+    vertexShader: /* glsl */ `varying vec3 vW; varying vec2 vUv;
+      void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+    fragmentShader: /* glsl */ `uniform vec3 uColor; varying vec3 vW; varying vec2 vUv;
       void main(){
-        vec3 V = normalize(cameraPosition - vW);
-        float f = 1.0 - abs(dot(normalize(vN), V));
-        float glint = step(0.92, fract(vW.x * 0.45 + vW.y * 0.8 + vW.z * 0.3));
-        float a = 0.02 + pow(f, 3.0) * 0.22 + glint * 0.1;
-        if (a < bayer4(gl_FragCoord.xy)) discard;
-        gl_FragColor = vec4(mix(uColor * 0.35, vec3(0.72, 0.83, 0.81) * 0.7, glint * 0.5 + f * 0.2), 1.0);
+        float glint = smoothstep(0.86, 0.97, fract(vW.x * 0.45 + vW.y * 0.8 + vW.z * 0.3));
+        float a = 0.08 + vUv.y * 0.1 + glint * 0.18;
+        gl_FragColor = vec4(mix(uColor * 0.45, vec3(0.72, 0.83, 0.81), glint * 0.6), a);
       }`,
   });
 }
@@ -727,7 +729,9 @@ export class Level {
     const rockShade = (y: number, k: number) => {
       const t = THREE.MathUtils.clamp((0.5 - y) / 6.5, 0, 1);
       const c = FOG.clone().lerp(SILT, Math.min(1, t * 2)).lerp(PITCH, Math.max(0, t * 2 - 1));
-      return c.multiplyScalar(1 + (k - 0.5) * 0.25 * (1 - t));
+      // Kept well under the room tones: in the orthographic view these faces are seen
+      // directly in the void around the station, so they must stay a felt shape.
+      return c.lerp(PITCH, 0.55).multiplyScalar(1 + (k - 0.5) * 0.2 * (1 - t));
     };
     const faceted = (geo: THREE.BufferGeometry, shade: (y: number, k: number) => THREE.Color) => {
       const flat = geo.index ? geo.toNonIndexed() : geo;
@@ -986,7 +990,7 @@ export class Level {
       geo.setAttribute('position', new THREE.Float32BufferAttribute(halos, 3));
       const pts = new THREE.Points(
         geo,
-        new THREE.PointsMaterial({ map: Pix.halo(PAL.amber2), size: 1.5, sizeAttenuation: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }),
+        worldSizedPoints({ map: Pix.halo(PAL.amber2), size: 1.5, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }),
       );
       pts.frustumCulled = false;
       this.group.add(pts);

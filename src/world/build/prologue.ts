@@ -68,8 +68,7 @@ function shaftMaterial(color: number, opacity: number): THREE.ShaderMaterial {
     vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
     fragmentShader: `uniform vec3 uColor; uniform float uOpacity; varying vec2 vUv; ${BAYER_GLSL}
       void main(){ float a = uOpacity * pow(clamp(vUv.y, 0.0, 1.0), 1.4);
-        if (a < bayer4(gl_FragCoord.xy)) discard;
-        gl_FragColor = vec4(uColor * 0.4, 1.0); }`,
+        gl_FragColor = vec4(uColor * 0.4 * a, 1.0); }`,
   });
 }
 

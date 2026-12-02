@@ -4,14 +4,21 @@ import * as THREE from 'three';
 export const VIEW_YAW = Math.PI / 4;
 const HORIZ = 13.6;
 const HEIGHT = 14.0;
+/**
+ * World units visible top-to-bottom. At the default 540-line render this is
+ * ~32 px per world unit, i.e. one 64-texel floor tile (2 units) spans ~64
+ * pixels, so pixel-art textures land close to 1:1.
+ */
+export const VIEW_HEIGHT = 17;
 
 /**
- * Isometric-style follow camera (45° yaw, ~46° pitch). Leads slightly toward
- * the aim point so you can see where you're shining the lamp, with
- * trauma-based shake.
+ * Orthographic isometric follow camera (45° yaw, ~46° pitch): grid-aligned
+ * walls, tiles and pipes form clean diagonals with even pixel stepping. Leads
+ * slightly toward the aim point so you can see where you're shining the lamp,
+ * with trauma-based shake.
  */
 export class CameraRig {
-  readonly camera: THREE.PerspectiveCamera;
+  readonly camera: THREE.OrthographicCamera;
   private readonly offset = new THREE.Vector3(-Math.sin(VIEW_YAW) * HORIZ, HEIGHT, Math.cos(VIEW_YAW) * HORIZ);
   /** Ground-plane directions of screen-right and screen-down (for camera-relative movement). */
   readonly right = new THREE.Vector2(Math.cos(VIEW_YAW), Math.sin(VIEW_YAW));
@@ -24,7 +31,18 @@ export class CameraRig {
   attract = false;
 
   constructor() {
-    this.camera = new THREE.PerspectiveCamera(34, window.innerWidth / window.innerHeight, 0.5, 220);
+    this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
+    this.setAspect(window.innerWidth / window.innerHeight);
+  }
+
+  /** Fit the frustum to the render target's aspect (VIEW_HEIGHT units tall). */
+  setAspect(aspect: number): void {
+    const h = VIEW_HEIGHT / 2;
+    this.camera.top = h;
+    this.camera.bottom = -h;
+    this.camera.left = -h * aspect;
+    this.camera.right = h * aspect;
+    this.camera.updateProjectionMatrix();
   }
 
   snapTo(p: THREE.Vector3): void {

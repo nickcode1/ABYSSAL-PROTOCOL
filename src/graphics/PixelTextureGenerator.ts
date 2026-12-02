@@ -363,11 +363,11 @@ export const PixelTextureGenerator = {
       const n = valueNoise(101 + variant * 17);
       const rn = valueNoise(311 + variant * 29);
       const r = seeded(7 + variant * 13);
-      const rustAt = [0.7, 0.66, 0.62, 0.68][variant % 4];
+      const rustAt = [0.82, 0.79, 0.77, 0.81][variant % 4];
       const plate = METAL.slice(1, 6);
       p.paint((x, y) => {
         const edge = Math.min(x, y, S - 1 - x, S - 1 - y);
-        let v = 0.55 + (fbm(n, x / 11, y / 11) - 0.5) * 0.8;
+        let v = 0.55 + (fbm(n, x / 18, y / 18) - 0.5) * 0.42;
         if (edge < 6) v -= (6 - edge) * 0.03;
         const rr = fbm(rn, x / 13 + 3, y / 13 + 7);
         if (rr > rustAt) return ramp(GRIME, (rr - rustAt) * 3 + (v - 0.4) * 0.8, x, y);

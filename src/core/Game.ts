@@ -49,18 +49,19 @@ export const TOOL_SUIT = 3;
 const EXTERIOR_DRAIN = 2.6;
 
 /**
- * Ambient sky/ground per wing theme (hemisphere colours and intensity). Kept
- * well under 15% so most of every room sits in deep shadow and the practical
- * lights (lamps, CRTs, your suit lamp) do the work.
+ * Ambient sky/ground per wing theme (hemisphere colours and intensity). Kept high
+ * enough that unlit floors and walls read as dark olive-slate mid-tones (as in
+ * the concept art); lamps, CRTs and the suit lamp add the warm/cold contrast.
+ * Three.js divides ambient by pi, so these numbers look higher than they are.
  */
 const AMBIENT: Record<string, { sky: number; ground: number; i: number }> = {
-  station: { sky: 0x8e9c98, ground: 0x17262e, i: 1.6 },
-  bio: { sky: 0x8e9c98, ground: 0x17262e, i: 1.6 },
-  dock: { sky: 0x8e9c98, ground: 0x17262e, i: 1.5 },
-  security: { sky: 0x6e827e, ground: 0x0e171d, i: 1.0 },
-  securityLit: { sky: 0x8e9c98, ground: 0x17262e, i: 1.6 },
-  exterior: { sky: 0x8e9c98, ground: 0x0e171d, i: 2.0 },
-  prologue: { sky: 0x8e9c98, ground: 0x0e171d, i: 1.15 },
+  station: { sky: 0x8e9c98, ground: 0x566360, i: 7.5 },
+  bio: { sky: 0x8e9c98, ground: 0x566360, i: 7.5 },
+  dock: { sky: 0x8e9c98, ground: 0x566360, i: 7 },
+  security: { sky: 0x6e827e, ground: 0x3a4443, i: 4 },
+  securityLit: { sky: 0x8e9c98, ground: 0x566360, i: 7.5 },
+  exterior: { sky: 0x8e9c98, ground: 0x3a4443, i: 7 },
+  prologue: { sky: 0x8e9c98, ground: 0x4a5654, i: 5 },
 };
 
 const IDLE_BARKS: Partial<Record<CrewId, string[]>> = {
@@ -115,7 +116,7 @@ export class Game {
   readonly flora: Flora;
   readonly tether: Tether;
   readonly security: Security;
-  private hemi = new THREE.HemisphereLight(0x8e9c98, 0x17262e, 1.5);
+  private hemi = new THREE.HemisphereLight(0x8e9c98, 0x283333, 6);
   readonly interactions = new InteractionSystem();
   readonly scannables: Scannable[] = [];
   readonly keyLight: THREE.DirectionalLight;
@@ -319,7 +320,7 @@ export class Game {
     this.security = new Security(this.station.level('north'), this.scene, this.station.collision);
     this.wireHazards();
 
-    this.renderer = new Renderer(container, this.scene, this.rig.camera, this.settings);
+    this.renderer = new Renderer(container, this.scene, this.rig, this.settings);
     this.renderer.onResize = (iw, ih, scale) => {
       for (const ps of [this.snow, this.dust, this.sparks, this.welder.particles]) ps.resize(ih);
       this.hazards.resize(ih);
@@ -948,6 +949,8 @@ export class Game {
     this.hemi.intensity += (a.i - this.hemi.intensity) * k;
     this.hemi.color.lerp(new THREE.Color(a.sky), k);
     this.hemi.groundColor.lerp(new THREE.Color(a.ground), k);
+    // Drifting silt belongs to open water: outdoors only (windows have their own).
+    this.snow.points.visible = l?.theme === 'exterior';
   }
 
   /** Wings far from the diver aren't drawn at all (the station is far bigger than the screen). */

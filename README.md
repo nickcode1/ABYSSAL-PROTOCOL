@@ -41,7 +41,7 @@ Saves are a single checkpoint slot in localStorage. **NEW DIVE** on the title sc
 | F | Lamp on/off |
 | 1–3 / Wheel | Switch multi-tool module (1 Scanner, 2 Arc Welder, 3 Mag-Tether). The Hydro-Suit is passive |
 | Tab / M | Field dossier |
-| Esc | Pause and settings: resolution (640×360 / 480×270 pixel grid), dithering, CRT scanlines, shadows, FPS, volume |
+| Esc | Pause and settings: resolution (960×540 / 640×360 pixel grid), optional retro dithering and CRT scanlines (off by default), shadows, FPS, volume |
 
 ## Structure
 
@@ -113,18 +113,18 @@ Top-down isometric 2.5D pixel-3D diorama. Bleak, grounded, claustrophobic and ut
 The named hexes are the on-screen targets; texture ramps are albedos built around them (plates average `#3A4443`, bulkheads `#283333`) so they land there under the dim lighting. Crew wear scuffed, muted work suits; no clean primary colours.
 
 **Rendering**
-- Fixed low internal resolution (≈640×360, or ≈480×270), integer upscale with nearest filtering. The HUD is sized in game pixels (`--px`), so world, characters and HUD share one pixel density.
-- Chain: low-res render → restrained bloom → ACES → grade (low saturation, cool shadows, heavy vignette, black lifted to `#070B0E`) → Bayer dither and quantise → integer upscale.
+- Fixed internal resolution (≈960×540 by default, or ≈640×360), integer upscale with nearest filtering. The orthographic camera shows 17 world units top to bottom, so at 540p one 64-texel floor tile spans about 64 pixels. The HUD is sized in game pixels (`--px`).
+- Chain: scene render + 1-pixel ink outlines (`OutlinePass.ts`: a Laplacian over the depth buffer inks silhouettes `#090D10`) → soft bloom → ACES → grade (low saturation, cool shadows, light vignette, black lifted to `#070B0E`) → optional dither/quantise → integer upscale. Beams and glass use smooth alpha, not dither patterns.
 
 **Lighting**
-- Ambient (hemisphere) light is kept low, about 15% of a lamp-lit surface; most of every screen sits in deep shadow and the void outside the rooms.
+- Ambient (hemisphere) light is high enough that unlit floors and walls read as dark olive-slate mid-tones, as in the concept art (three.js divides ambient by π, hence the large numbers in `Game.ts`). Deep shadow lives in the void around the rooms; lamps add the warm and cold pools.
 - Practical lights do the work: the narrow flashlight cone (`#DCE8E2` core, `#6E827E` beam haze), sparse wall fixtures alternating cold fluorescent tubes and tungsten cage lamps, flickering overhead cage lamps, CRT spill, red emergency beacons.
 - Every emitter registers a `LightSource`; a fixed `LightPool` of 12 real point lights follows the player.
 
 **Thalassophobic exterior.** Observation glass (`W` cells) looks onto `Level.buildTrenchView`: a broken rock shelf, sheer trench walls that dissolve into exactly the background black a few metres down, 1–2 px silt drifting on a stepped clock, and every so often a very large shape passing far below, within a few percent of the fog colour. Felt, not seen.
 
 **Camera**
-- The camera is isometric-style, looking in from the south-west with a 45° yaw and about a 46° pitch (`CameraRig.VIEW_YAW`). WASD moves relative to the screen.
+- The camera is an orthographic isometric view from the south-west: 45° yaw, about 46° pitch (`CameraRig`), so walls, tiles and pipes form clean diagonals. WASD moves relative to the screen.
 - Walls the camera looks at are full height (`WALL_HEIGHT` 2.5). Walls between the camera and a room are cut down to a low parapet (`Level.isFront`).
 - Tall walls dissolve in an ordered-dither hole wherever they hide the player (`occluding()` in `materials.ts`).
 

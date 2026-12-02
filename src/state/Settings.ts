@@ -1,10 +1,10 @@
 /**
  * Internal render resolution. Both modes are fixed low-res pixel grids
- * (≈640×360 or ≈480×270 game pixels), upscaled by a whole number with
+ * (≈960×540 or ≈640×360 game pixels), upscaled by a whole number with
  * nearest-neighbour filtering, so world, characters and HUD share one pixel
  * density (no "mixels").
  */
-export type Resolution = 'retro' | 'deep';
+export type Resolution = 'hd' | 'retro';
 
 export interface Settings {
   resolution: Resolution;
@@ -20,11 +20,12 @@ export interface Settings {
   volume: number;
 }
 
-export const RESOLUTIONS: Resolution[] = ['retro', 'deep'];
-export const RESOLUTION_LABEL: Record<Resolution, string> = { retro: '640×360', deep: '480×270' };
+export const RESOLUTIONS: Resolution[] = ['hd', 'retro'];
+export const RESOLUTION_LABEL: Record<Resolution, string> = { hd: '960×540', retro: '640×360' };
 
-const KEY = 'abyssal.settings.v2';
-const DEFAULTS: Settings = { resolution: 'retro', dither: true, scanlines: true, shadows: true, bloom: true, showFps: false, volume: 0.8 };
+// v3: new defaults (540p, no dither or scanlines) replace older saved settings.
+const KEY = 'abyssal.settings.v3';
+const DEFAULTS: Settings = { resolution: 'hd', dither: false, scanlines: false, shadows: true, bloom: true, showFps: false, volume: 0.8 };
 
 export function loadSettings(): Settings {
   try {

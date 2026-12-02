@@ -1,14 +1,15 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { OutlineRenderPass } from './OutlinePass';
+import { VIEW_HEIGHT, type CameraRig } from './CameraRig';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { BAYER_GLSL } from '../graphics/materials';
+import { BAYER_GLSL, setPixelsPerUnit } from '../graphics/materials';
 import type { Settings } from '../state/Settings';
 
 /** Fixed internal pixel grids (game pixels tall). Width follows the window so nothing is stretched. */
-const TARGET_HEIGHT = { retro: 360, deep: 270 } as const;
+const TARGET_HEIGHT = { hd: 540, retro: 360 } as const;
 
 /**
  * Retro post pass: ordered 4×4 Bayer dither + per-channel quantisation, applied
@@ -56,11 +57,11 @@ const GradeShader = {
       vec3 lightTint = vec3(1.02, 1.0, 0.97);
       c *= mix(shadowTint, lightTint, smoothstep(0.08, 0.6, l));
       // Low saturation everywhere; only strong light keeps its colour.
-      c = mix(vec3(l), c, mix(0.62, 0.9, smoothstep(0.35, 0.85, l)));
-      c = (c - 0.5) * 1.1 + 0.5;
+      c = mix(vec3(l), c, mix(0.72, 0.95, smoothstep(0.35, 0.85, l)));
+      c = (c - 0.5) * 1.06 + 0.5;
       vec2 p = (vUv - 0.5) * vec2(uAspect, 1.0);
-      float v = smoothstep(1.05, 0.34, length(p * vec2(0.82, 1.0)));
-      c *= mix(0.1, 1.0, v);
+      float v = smoothstep(1.15, 0.45, length(p * vec2(0.82, 1.0)));
+      c *= mix(0.35, 1.0, v);
       vec3 pitch = vec3(0.027, 0.043, 0.055);
       c = pitch + max(c, 0.0) * (1.0 - pitch);
       gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
@@ -87,7 +88,7 @@ export class Renderer {
   constructor(
     container: HTMLElement,
     private scene: THREE.Scene,
-    private camera: THREE.PerspectiveCamera,
+    private rig: CameraRig,
     settings: Settings,
   ) {
     this.settings = settings;
@@ -113,10 +114,11 @@ export class Renderer {
       generateMipmaps: false,
     });
     this.composer = new EffectComposer(this.gl, target);
-    this.composer.addPass(new RenderPass(this.scene, this.camera));
-    // Bloom runs on the low-res HDR buffer, so halos come out chunky and then get dithered.
+    // Scene + 1-px ink outlines from the depth buffer (the illustrated look of the concept art).
+    this.composer.addPass(new OutlineRenderPass(this.scene, this.rig.camera));
+    // Soft halos around lamps, bulbs and screens.
     // Kept low: practical lights should glow, not turn into glossy neon.
-    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.32, 0.3, 0.97);
+    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.5, 0.55, 0.92);
     this.composer.addPass(this.bloomPass);
     this.composer.addPass(new OutputPass());
     this.gradePass = new ShaderPass(GradeShader);
@@ -131,7 +133,8 @@ export class Renderer {
     this.gl.shadowMap.enabled = settings.shadows;
     this.retroPass.enabled = settings.dither;
     this.bloomPass.enabled = settings.bloom;
-    this.retroPass.uniforms.uLevels.value = 14;
+    // Optional retro filter: gentle enough that dark gradients don't break into checkerboard.
+    this.retroPass.uniforms.uLevels.value = 40;
     document.body.classList.toggle('scanlines', settings.scanlines);
     if (shadowsChanged) {
       this.scene.traverse((o) => {
@@ -157,9 +160,9 @@ export class Renderer {
     this.composer.setSize(iw, ih);
     this.internal.w = iw;
     this.internal.h = ih;
-    this.camera.aspect = iw / ih;
+    this.rig.setAspect(iw / ih);
+    setPixelsPerUnit(ih / VIEW_HEIGHT);
     this.gradePass.uniforms.uAspect.value = iw / ih;
-    this.camera.updateProjectionMatrix();
     document.documentElement.style.setProperty('--px', `${this.scale}px`);
     this.onResize?.(iw, ih, this.scale);
   }

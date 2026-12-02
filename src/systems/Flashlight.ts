@@ -53,7 +53,7 @@ export class Flashlight {
         uScan: { value: 0 },
       },
       vertexShader: /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-      // Pixel-dithered beam: coverage is an ordered-dither threshold, not a smooth alpha ramp.
+      // Soft volumetric beam: additive, fading with distance from the lamp.
       fragmentShader: /* glsl */ `
         uniform vec3 uColor; uniform float uOpacity; uniform float uTime; uniform float uScan; varying vec2 vUv;
         ${BAYER_GLSL}
@@ -63,8 +63,8 @@ export class Flashlight {
           float t = floor(uTime * 10.0) / 10.0;   // stepped scan bands
           float band = step(0.8, fract(along * 5.0 + t * 1.6));
           a += uScan * band * 0.5;
-          if (a < bayer4(gl_FragCoord.xy)) discard;
-          gl_FragColor = vec4(uColor * 0.55, 1.0);
+          // Smooth additive haze (no dither pattern): bright at the lamp, fading out along the beam.
+          gl_FragColor = vec4(uColor * a * 0.45, 1.0);
         }`,
     });
     this.beam = new THREE.Mesh(geo, this.beamMat);

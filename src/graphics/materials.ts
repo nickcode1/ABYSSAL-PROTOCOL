@@ -104,3 +104,22 @@ export function occluding<T extends THREE.Material>(mat: T): T {
   mat.customProgramCacheKey = () => 'occluding';
   return mat;
 }
+
+/**
+ * Point sprites sized in world units. The orthographic camera has no
+ * perspective size attenuation, so these are re-sized in pixels whenever the
+ * render resolution changes (`setPixelsPerUnit`).
+ */
+const WORLD_POINTS: { mat: THREE.PointsMaterial; size: number }[] = [];
+let pixelsPerUnit = 32;
+
+export function worldSizedPoints(params: THREE.PointsMaterialParameters & { size: number }): THREE.PointsMaterial {
+  const mat = new THREE.PointsMaterial({ ...params, sizeAttenuation: false, size: params.size * pixelsPerUnit });
+  WORLD_POINTS.push({ mat, size: params.size });
+  return mat;
+}
+
+export function setPixelsPerUnit(ppu: number): void {
+  pixelsPerUnit = ppu;
+  for (const p of WORLD_POINTS) p.mat.size = p.size * ppu;
+}
