@@ -9,6 +9,7 @@ import { flickerDim, type LightSource } from './LightPool';
 import { buildBreaker, buildDepthGauge, buildGuardDesk, buildLadder, buildScannerLocker, decoratePrologue } from './build/prologue';
 import { buildGlass, buildGrowBeds, buildMedBed, buildMoss, buildPod, buildSpecimenTank, buildSuitRack, buildVines, buildWallGrowth, type Pickup, type PodRef, type VineRef } from './build/bio';
 import { buildLever, buildPool, buildSub, buildTetherRig, buildWater, type LeverRef, type SubRef, type WaterRef } from './build/dock';
+import { buildClutter } from './build/clutter';
 import { buildExterior } from './build/exterior';
 import { buildCamera, buildSonar, buildTripwires, type CameraRef, type TripwireRef } from './build/security';
 
@@ -475,6 +476,7 @@ export class Level {
     this.buildFrontWalls(frontWalls);
     this.buildViewports(windows);
     this.buildDressing();
+    buildClutter(this);
     buildGlass(this, glass);
     this.vines = buildVines(this, vines);
     buildGrowBeds(this, beds);
@@ -827,8 +829,70 @@ export class Level {
     const offset = rng() * period;
     const span = width + 18;
 
+    // Rock spires on the shelf, just catching the window light.
+    const spireMat = new THREE.MeshBasicMaterial({ color: FOG.clone().lerp(new THREE.Color(BRIEF.bulkhead), 0.35) });
+    for (let i = 0; i < Math.max(2, Math.round(width / 2)); i++) {
+      const spire = new THREE.Mesh(new THREE.ConeGeometry(0.25 + rng() * 0.3, 0.9 + rng() * 1.6, 5), spireMat);
+      spire.position.set(-half + 0.4 + rng() * (width - 0.8), -0.3, 1.0 + rng() * 1.4);
+      spire.rotation.set((rng() - 0.5) * 0.3, rng() * 3, (rng() - 0.5) * 0.3);
+      g.add(spire);
+    }
+
+    // A few small fish: dark silhouettes, slightly lighter than the water, gliding slow loops.
+    const fishGeo = mergeGeometries([new THREE.BoxGeometry(0.34, 0.1, 0.1), new THREE.BoxGeometry(0.1, 0.16, 0.03).translate(-0.22, 0, 0)]);
+    const fish = new THREE.InstancedMesh(fishGeo, new THREE.MeshBasicMaterial({ color: 0x2b4148 }), Math.max(3, Math.round(width * 0.8)));
+    const paths = Array.from({ length: fish.count }, () => ({
+      a: half * (0.4 + rng() * 0.5),
+      b: 0.4 + rng() * 0.8,
+      cz: 1.6 + rng() * (depth - 2.2),
+      y: -0.4 - rng() * 2.6,
+      speed: (0.18 + rng() * 0.25) * (rng() < 0.5 ? -1 : 1),
+      phase: rng() * Math.PI * 2,
+    }));
+    g.add(fish);
+    const fm = new THREE.Matrix4();
+    const fq = new THREE.Quaternion();
+    const fp = new THREE.Vector3();
+    const one = new THREE.Vector3(1, 1, 1);
+    const yAxis = new THREE.Vector3(0, 1, 0);
+
+    // Bubble columns rising off the shelf.
+    const bubbleCount = 24;
+    const bubbleGeo = new THREE.BufferGeometry();
+    const bpos = new Float32Array(bubbleCount * 3);
+    const columns = [-half * 0.5 + rng() * half, half * 0.2 + rng() * half * 0.6];
+    for (let i = 0; i < bubbleCount; i++) {
+      bpos[i * 3] = columns[i % 2] + (rng() - 0.5) * 0.3;
+      bpos[i * 3 + 1] = -1 + rng() * 4;
+      bpos[i * 3 + 2] = 1.2 + rng() * 0.6;
+    }
+    bubbleGeo.setAttribute('position', new THREE.BufferAttribute(bpos, 3));
+    const bubbleMat = new THREE.PointsMaterial({ color: 0x8fb0a8, size: 2, sizeAttenuation: false, transparent: true, opacity: 0.55, depthWrite: false });
+    const bubbles = new THREE.Points(bubbleGeo, bubbleMat);
+    bubbles.frustumCulled = false;
+    g.add(bubbles);
+
+    // Faint cold spill from the water through the glass onto the sill and deck.
+    g.updateMatrixWorld(true);
+    this.addLight(g.localToWorld(new THREE.Vector3(0, 1.6, -CELL - 0.8)), 0x4a7a80, 5, 6, { decay: 1.6 });
+
     this.updaters.push((t) => {
       siltMat.uniforms.uTime.value = t;
+      const st = stepped(t, 10);
+      paths.forEach((f, i) => {
+        const ang = f.phase + st * f.speed;
+        fp.set(Math.cos(ang) * f.a, f.y + Math.sin(ang * 2) * 0.1, f.cz + Math.sin(ang) * f.b);
+        fq.setFromAxisAngle(yAxis, Math.atan2(-Math.cos(ang) * f.b * Math.sign(f.speed), -Math.sin(ang) * f.a * Math.sign(f.speed)));
+        fish.setMatrixAt(i, fm.compose(fp, fq, one));
+      });
+      fish.instanceMatrix.needsUpdate = true;
+      const arr = bubbleGeo.attributes.position as THREE.BufferAttribute;
+      for (let i = 0; i < bubbleCount; i++) {
+        const y = -1 + ((((i * 0.37 + st * 0.6) % 4) + 4) % 4);
+        arr.setY(i, y);
+        arr.setX(i, columns[i % 2] + Math.sin(st * 2 + i) * 0.08);
+      }
+      arr.needsUpdate = true;
       // Crosses once per cycle, slowly, on a stepped clock; hidden the rest of the time.
       const k = ((stepped(t, 8) + offset) % period) / 28;
       shape.visible = k < 1;
@@ -1027,7 +1091,10 @@ export class Level {
         jamb.castShadow = jamb.receiveShadow = true;
         door.add(jamb);
       }
-      panel = new THREE.Mesh(new THREE.BoxGeometry(CELL * 0.8, H * 0.95, CELL * 0.9), toon({ map: Pix.door(lamp) }));
+      // Dark top so a cut-down door does not read as a bright slab from above.
+      const doorMat = toon({ map: Pix.door(lamp) });
+      const doorTop = toon({ map: Pix.plain(0x1d2627, 0.5) });
+      panel = new THREE.Mesh(new THREE.BoxGeometry(CELL * 0.8, H * 0.95, CELL * 0.9), [doorMat, doorMat, doorTop, doorTop, doorMat, doorMat]);
       panel.position.set(0, (H * 0.95) / 2, 0);
       const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.12, 0.26), hdr(lamp, 2.4));
       bulb.position.set(0, H + 0.3, 0);

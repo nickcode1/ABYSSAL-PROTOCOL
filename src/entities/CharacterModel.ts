@@ -97,8 +97,55 @@ export class CharacterModel {
     if (look.diver) this.buildDiver(look, accent);
     else this.buildHead(look, kit, skin);
     this.buildKit(look, kit);
+    this.buildWear(look);
+
+    // Grounded proportions (less "toy"): legs lengthened, everything above the hip raised to match.
+    const lift = 0.12;
+    for (const child of this.body.children) if (!this.legs.includes(child as THREE.Group)) child.position.y += lift;
+    for (const leg of this.legs) {
+      leg.scale.y = (leg.position.y + lift) / leg.position.y;
+      leg.position.y += lift;
+    }
+    this.height = (1.75 + lift) * h;
 
     this.addBlob(h);
+  }
+
+  /**
+   * Scuffed, patched work gear on everyone: a webbing belt with pouches, knee
+   * pads and a darker shoulder patch. The diver also gets an air hose from tank
+   * to helmet and a chest lamp housing.
+   */
+  private buildWear(look: CharacterLook): void {
+    const webbing = toon({ color: 0x2e3532 });
+    const pouchMat = toon({ color: 0x474b44 });
+    const worn = toon({ color: new THREE.Color(look.suit).multiplyScalar(0.62).getHex() });
+    const belt = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.08, 0.46), webbing);
+    belt.position.y = 0.4;
+    this.body.add(belt);
+    const pouch = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.13, 0.1), pouchMat);
+    pouch.position.set(-0.22, 0.36, 0.25);
+    const pouch2 = pouch.clone();
+    pouch2.position.set(0.3, 0.36, 0.08);
+    pouch2.rotation.y = Math.PI / 2;
+    this.body.add(pouch, pouch2);
+    for (const leg of this.legs) {
+      const pad = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.1, 0.06), look.diver ? toon({ color: 0x6b6559 }) : worn);
+      pad.position.set(0, -0.2, 0.13);
+      leg.add(pad);
+    }
+    const patch = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.12, 0.2), worn);
+    patch.position.set(0, -0.06, 0);
+    this.arms[0].add(patch);
+    if (look.diver) {
+      // Air hose: tank valve over the shoulder into the helmet collar.
+      const pts = [new THREE.Vector3(0, 1.14, -0.44), new THREE.Vector3(0.26, 1.28, -0.34), new THREE.Vector3(0.32, 1.22, 0.0), new THREE.Vector3(0.22, 1.18, 0.18)];
+      const hose = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 8, 0.04, 5), toon({ color: 0x1d2627 }));
+      this.body.add(hose);
+      const housing = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.14, 0.08), toon({ color: 0x2e3532 }));
+      housing.position.set(0.2, 0.86, 0.2);
+      this.body.add(housing);
+    }
   }
 
   /** Hard-edged pixel blob shadow keeps characters grounded with shadows off. */

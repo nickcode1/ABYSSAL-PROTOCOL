@@ -58,6 +58,7 @@ export class Npc {
     const def = CREW[id];
     this.model = new CharacterModel({ suit: def.suit, accent: def.accent, skin: def.skin, hair: def.hair, kit: def.kit, height: def.height, bot: id === 'bram' });
     this.position = this.model.root.position;
+    this.model.root.scale.setScalar(1.2);
     this.position.copy(spawn);
     this.speed = opts.speed ?? 2.2;
     this.nervous = opts.nervous ?? false;

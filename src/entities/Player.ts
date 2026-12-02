@@ -44,6 +44,8 @@ export class Player {
 
   constructor(spawn: THREE.Vector3) {
     this.position = this.model.root.position;
+    // Read clearly at the orthographic zoom (concept-art proportions).
+    this.model.root.scale.setScalar(1.2);
     this.position.copy(spawn);
   }
 
