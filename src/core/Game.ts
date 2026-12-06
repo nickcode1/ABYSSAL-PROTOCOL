@@ -424,6 +424,7 @@ export class Game {
       if (mark !== 'none') this.state.chronicle.record('journal', `Marked ${e} ${mark}`, { diligence: 1 }, { once: `mark_${e}` });
       this.save();
     };
+    this.terminal.watermark = () => (this.state.has('warden_beat1') && !this.state.has('warden_down') ? 'WARDEN-09 // SESSION MONITORED' : null);
     this.dossier.onLock = (variant) => {
       this.audio.beep(variant ? 330 : 420, 0.18, 0.06, 'square');
       if (variant) this.state.chronicle.record('journal', `Locked diagnosis: ${variant}`, { diligence: 1 });
@@ -484,8 +485,12 @@ export class Game {
       }
       // ?ending launches the sub at once (everyone who can boards; ?ending=stay keeps Vance behind) and reveals every beat.
       const endParam = params.get('ending');
+      // ?term=core|status opens WARDEN's core console or the Atrium status console (terminal styling checks).
+      const term = params.get('term');
+      if (term === 'core') this.after(0.4, () => this.story.finale['openCore']());
+      if (term === 'status') this.after(0.4, () => this.story['openStatusConsole']());
       if (endParam !== null)
-        this.after(0.5, () => {
+        this.after(Number(params.get('endat') ?? 0.5), () => {
           const humans: CrewId[] = ['thorne', 'sato', 'mercer', 'sparks', 'rostova', 'toby'];
           const taken = (id: CrewId) => this.state.has(`warden_took:${id}`) && !this.state.has('warden_down');
           const crew = Object.fromEntries(humans.map((id) => [id, taken(id) ? 'stay' : 'board'])) as Record<CrewId, 'board' | 'stay' | 'restrain'>;

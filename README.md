@@ -28,6 +28,7 @@ npm run preview    # serve the production build
 | `?debug&rejoin=thorne,toby` | Debug only: override the seeded rejoin roll (list who rejoins the Atrium; `?debug&rejoin=` for neither). |
 | `?debug&fire=spike_parts_2` | Debug only: set flags *with* their events (unlike `flags`), so story reactions run — e.g. WARDEN beats. |
 | `?debug&warp=8&ending` | Debug only: launch the sub at once (everyone who can boards; `ending=stay` keeps Vance behind) and show the whole ending. |
+| `?debug&term=core` | Debug only: open WARDEN-09's core console (`core`) or the Atrium status console (`status`) right after start. |
 | `?debug&spikerun=6` | Debug only: run the seated spike after N seconds, as the bridge console would (blockers included). Pair with `&crisis=warden:<variant>` and `&fire=spike_assembled,spike_cipher:<variant>`. |
 | `?debug&interfere=0.8` | Debug only: drop an interference zone of that strength (0–1, radius 14) where the diver starts. |
 | `?debug&talk=toby` | Debug only: open a crew member's dialogue remotely right after start. |

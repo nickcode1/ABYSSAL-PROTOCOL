@@ -74,6 +74,7 @@ export class Lockdown {
     const s = this.s;
     g.drones.kill(d);
     s.setFlag(`drone_dead:${d.id}`);
+    g.story.warden.remark('droneRipped');
     g.audio.impact(0.5);
     g.audio.zap(1);
     g.rig.shake(0.35);

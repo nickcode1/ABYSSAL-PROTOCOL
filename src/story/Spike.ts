@@ -321,6 +321,7 @@ export class Spike {
     this.dropPinger(to, from);
     g.audio.dash();
     s.chronicle.record('pinger', 'Threw a pinger', {}, { once: 'pinger_first' });
+    g.story.warden.remark('pinger');
   }
 
   /** A live pinger flying from `from` (default: straight down) to `to` (also the debug ?pingat= entry). */

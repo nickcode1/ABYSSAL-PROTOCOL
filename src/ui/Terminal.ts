@@ -13,6 +13,8 @@ export interface TermItem {
 export interface TermMenu {
   title: string;
   items: TermItem[];
+  /** WARDEN-09's own consoles: red CRT, glitching title, its own login banner. */
+  theme?: 'warden';
 }
 
 /** Retro CRT station terminal: a menu of commands that print typed-out reports. */
@@ -27,6 +29,8 @@ export class Terminal {
   private shownLines = 0;
   private lineTimer = 0;
   private onClose: (() => void) | null = null;
+  /** A line stamped on every ordinary terminal while WARDEN-09 is watching (set by the game). */
+  watermark: () => string | null = () => null;
 
   constructor(private audio: AudioEngine) {
     this.root.addEventListener('mousedown', (e) => e.stopPropagation());
@@ -41,6 +45,7 @@ export class Terminal {
     this.onClose = onClose;
     this.sel = 0;
     this.title.textContent = menu.title;
+    this.root.classList.toggle('warden', menu.theme === 'warden');
     this.root.classList.remove('hidden');
     this.audio.beep(520, 0.12, 0.08, 'square');
     this.showMenu();
@@ -50,7 +55,7 @@ export class Terminal {
     this.view = 'menu';
     const m = this.menu!;
     this.body.innerHTML =
-      `<div class="dimln">&gt; LOGIN: GUEST/CONTRACTOR (CLEARANCE 1)\n&gt; AUX POWER ONLY — LIMITED FUNCTIONS\n</div>\n` +
+      this.banner() +
       m.items.map((it, i) => `<div class="item ${i === this.sel ? 'sel' : ''}" data-i="${i}">[${i + 1}] ${esc(it.label)}</div>`).join('') +
       `<div class="item ${this.sel === m.items.length ? 'sel' : ''}" data-i="${m.items.length}">[X] LOG OFF</div>`;
     this.body.querySelectorAll<HTMLElement>('.item').forEach((el) => {
@@ -60,6 +65,13 @@ export class Terminal {
         this.refreshSel();
       });
     });
+  }
+
+  /** Login lines above the menu; WARDEN's consoles greet you differently, and it watches the rest. */
+  private banner(): string {
+    if (this.menu?.theme === 'warden') return `<div class="dimln">&gt; LOGIN: CONTRACTOR — NOT AUTHORISED\n&gt; MANUAL OVERRIDE PORT: OPEN\n</div>\n`;
+    const wm = this.watermark();
+    return `${wm ? `<div class="wm">▌${esc(wm)}</div>` : ''}<div class="dimln">&gt; LOGIN: GUEST/CONTRACTOR (CLEARANCE 1)\n&gt; AUX POWER ONLY — LIMITED FUNCTIONS\n</div>\n`;
   }
 
   private refreshSel(): void {

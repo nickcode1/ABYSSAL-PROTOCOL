@@ -236,6 +236,40 @@ export class AudioEngine {
     o.stop(t + dur + 0.05);
   }
 
+  /**
+   * Story stings. `warden`: a low detuned hit when WARDEN escalates; `peak`:
+   * a slow sub-bass swell for a variant peak; `win`: a rising arpeggio when
+   * WARDEN dies; `fail`: a falling, grinding line when the spike is rejected.
+   */
+  sting(kind: 'warden' | 'peak' | 'win' | 'fail'): void {
+    if (!this.ctx) return;
+    const ctx = this.ctx;
+    const t0 = ctx.currentTime;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = kind === 'win' ? 2400 : kind === 'fail' ? 1100 : 420;
+    lp.connect(this.sfx);
+    const spec: Record<typeof kind, { f: number[]; step: number; dur: number; type: OscillatorType; vol: number }> = {
+      warden: { f: [55, 58.3], step: 0, dur: 1.8, type: 'sawtooth', vol: 0.11 },
+      peak: { f: [41, 43.6, 46.2], step: 0.35, dur: 2.6, type: 'sawtooth', vol: 0.1 },
+      win: { f: [220, 277, 330, 440, 554], step: 0.16, dur: 1.4, type: 'triangle', vol: 0.07 },
+      fail: { f: [330, 262, 196, 147, 98], step: 0.18, dur: 1.2, type: 'sawtooth', vol: 0.06 },
+    };
+    const sp = spec[kind];
+    sp.f.forEach((f, i) => {
+      const t = t0 + i * sp.step;
+      const o = ctx.createOscillator();
+      o.type = sp.type;
+      o.frequency.setValueAtTime(f, t);
+      if (kind === 'fail') o.frequency.exponentialRampToValueAtTime(f * 0.94, t + sp.dur);
+      const g = ctx.createGain();
+      this.env(g, t, kind === 'peak' ? 0.6 : 0.02, sp.vol, sp.dur);
+      o.connect(g).connect(lp);
+      o.start(t);
+      o.stop(t + sp.dur + 0.7);
+    });
+  }
+
   /** WARDEN-09 on the PA: a two-note chime, then a low, even burble of syllables, band-passed like a speaker horn. */
   wardenVoice(syllables = 9): void {
     if (!this.ctx) return;

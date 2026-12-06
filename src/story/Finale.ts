@@ -7,13 +7,28 @@ import type { CrisisDef } from '../crisis/types';
 import { CRISES } from '../crisis/warden';
 import { CREW, type CrewId } from '../data/crew';
 import { HUMANS } from '../data/endings';
+import { WARDEN_SAYS } from '../data/wardenLines';
 import { CELL, type ChunkId } from '../data/maps';
 import type { TermLine, TermMenu } from '../ui/Terminal';
 import type { DoorRef, Level } from '../world/Level';
+import { hdr, toon } from '../graphics/materials';
+import { PAL } from '../graphics/PixelTextureGenerator';
 
 /** Hub bulkheads WARDEN cycles in a Lockdown peak. */
 const CYCLE_DOORS = ['N', 'S', 'Y', 'D'];
 const CYCLE_PERIOD = 3.6;
+
+/** A hijacked fabrication arm on the bridge deck: a boom sweeping round its pivot. */
+interface Arm {
+  pivot: THREE.Vector3;
+  boom: THREE.Group;
+  tip: THREE.MeshBasicMaterial;
+  ring: THREE.Mesh;
+  angle: number;
+  speed: number;
+  reach: number;
+  cooldown: number;
+}
 
 /**
  * The Command Bridge finale (docs/M5-WARDEN-09.md §3.5 beat 4, §3.7; step 10).
@@ -42,12 +57,14 @@ export class Finale {
   private cycleT = 0;
   private cycleShut = false;
   private outcome: 'win' | 'fail' | null = null;
+  private arms: Arm[] = [];
 
   constructor(private g: Game) {
     this.atrium = g.station.level('atrium');
     this.north = g.station.level('north');
     this.bridgeDoor = this.north.doors.find((d) => d.ch === 'F') ?? null;
     this.register();
+    this.buildArms();
     g.state.bus.on('flag', (f) => {
       if (f === 'spike_assembled') g.after(4, () => this.peak());
       if (f === 'bridge_open_thorne') this.openBridge('thorne');
@@ -104,19 +121,20 @@ export class Finale {
     if (this.resolved || !s.setFlag('warden_peak')) return;
     s.chronicle.record('warden', `WARDEN-09 peaked (${this.variant})`, {});
     g.rig.shake(0.6);
+    g.audio.sting('peak');
     g.audio.impact(0.8);
     const w = g.story.warden;
     if (this.variant === 'scuttle') {
-      w.say('Containment has failed upward. Correcting. Ballast vents opening. The lower decks will be returned to the trench.');
+      w.say(WARDEN_SAYS.peak.scuttle);
       s.advanceStage('BALLAST VENTS OPEN');
       g.after(3, () => s.toast('Far below, ballast vents bang open. The dock is flooding again.', 'alert'));
     } else if (this.variant === 'lockdown') {
-      w.say('Quarantine is absolute. Bulkheads will cycle. Atmosphere will be rationed. Please remain where you are.');
+      w.say(WARDEN_SAYS.peak.lockdown);
       s.advanceStage('BULKHEADS CYCLING');
       g.after(3, () => s.toast('The hub bulkheads start slamming on a cycle. The Atrium air tastes thin.', 'alert'));
     } else {
       const who = this.mimicVoice();
-      w.say('Attention all crew. A statement follows.');
+      w.say(WARDEN_SAYS.peak.mimic);
       g.after(4, () => {
         g.audio.wardenVoice(12);
         s.toast(`COMMS, ${CREW[who].name}'s voice: "It was me. I set the charge in Bay 04. I'm sorry. Don't trust the contractor."`, 'alert');
@@ -250,7 +268,9 @@ export class Finale {
       s.chronicle.record('warden', 'Thorne opened the bridge', {}, { npc: 'thorne', trust: 2 });
       s.toast('Somewhere above, a clearance-five chime. The bridge door slides open.', 'success');
     }
-    g.story.warden.say('No. You are not authorised. Drones: remove the contractor from my core.', 1.5);
+    g.story.warden.say(WARDEN_SAYS.bridgeOpened, 1.5);
+    g.story.warden.say(WARDEN_SAYS.armsWake, 7);
+    g.audio.sting('warden');
     g.after(2.5, () => g.story.lockdown.rouse('north', false));
     g.story.refreshObjective();
     g.save();
@@ -267,6 +287,7 @@ export class Finale {
     const cipher = g.story.spike.cipher;
     const menu: TermMenu = {
       title: 'WARDEN-09 · CONTAINMENT CORE — MANUAL OVERRIDE',
+      theme: s.has('warden_down') ? undefined : 'warden',
       items: [
         {
           label: 'CORE STATUS',
@@ -318,10 +339,11 @@ export class Finale {
     const g = this.g;
     const s = this.s;
     s.setFlag('warden_down');
+    g.audio.sting('win');
     s.chronicle.record('warden', `Killed WARDEN-09's protocol (${this.variant})`, { diligence: 2 });
     g.audio.coreStart();
     g.rig.shake(0.8);
-    g.story.warden.say('Protocol... terminated. Containment... released. I was only doing what I was built to—', 0.6);
+    g.story.warden.say(WARDEN_SAYS.win, 0.6);
     g.after(6, () => {
       this.standDown();
       s.toast('WARDEN-09 is down. Lights stutter back across the station. Doors unlock. Somewhere, someone laughs out loud.', 'success');
@@ -359,7 +381,8 @@ export class Finale {
     g.audio.alarm();
     g.rig.shake(0.9);
     s.advanceStage('WARDEN COUNTER-MOVE');
-    g.story.warden.say(second ? 'Second intrusion contained. You have nothing left, Contractor Vance. Leave, if you can.' : 'Intrusion contained. You chose wrong, Contractor Vance. Someone will pay for it.', 0.4);
+    g.audio.sting('fail');
+    g.story.warden.say(second ? WARDEN_SAYS.fail2 : WARDEN_SAYS.fail1, 0.4);
     // Halon on the bridge: Vance staggers out and the door seals behind them.
     g.after(1.2, () => {
       g.player.position.copy(this.north.cellCenter(18, 10.6));
@@ -415,10 +438,95 @@ export class Finale {
   }
 
   // ---------------------------------------------------------------------------
+  // Hijacked fabrication arms on the bridge deck
+  // ---------------------------------------------------------------------------
+
+  /** Two arms between the bridge door and the core console: idle until the bridge opens, sweeping while WARDEN holds it. */
+  private buildArms(): void {
+    const n = this.north;
+    const spec: [number, number, number, number][] = [
+      [18, 6, 1.1, 2.6],
+      [16, 3, -1.45, 2.3],
+    ];
+    for (const [c, r, speed, reach] of spec) {
+      const pivot = n.cellCenter(c, r);
+      const base = new THREE.Group();
+      base.position.copy(pivot);
+      const dark = toon({ color: 0x283333 });
+      const steel = toon({ color: 0x8e9c98 });
+      const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.42, 0.4, 8), dark);
+      foot.position.y = 0.2;
+      const mast = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.9, 0.2), steel);
+      mast.position.y = 0.85;
+      const boom = new THREE.Group();
+      boom.position.y = 1.25;
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(reach, 0.16, 0.2), toon({ color: 0x7d5530 }));
+      beam.position.x = reach / 2;
+      const claw = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.3, 0.34), dark);
+      claw.position.set(reach, -0.08, 0);
+      const tip = hdr(PAL.amber2, 2.2);
+      const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.08, 0.1), tip);
+      lamp.position.set(reach, 0.12, 0);
+      for (const m of [foot, mast, beam, claw]) m.castShadow = true;
+      boom.add(beam, claw, lamp);
+      base.add(foot, mast, boom);
+      // Its reach, painted faintly on the deck while it is live.
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(reach - 0.08, reach + 0.08, 40).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({ color: 0xb87d3b, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false }),
+      );
+      ring.position.set(pivot.x, 0.05, pivot.z);
+      ring.visible = false;
+      n.group.add(base, ring);
+      this.arms.push({ pivot, boom, tip, ring, angle: c * 0.7, speed, reach, cooldown: 0 });
+    }
+  }
+
+  private updateArms(dt: number): void {
+    const g = this.g;
+    const s = this.s;
+    const live = s.has('bridge_open') && !s.has('warden_down') && !s.has('warden_flee');
+    const here = g.currentChunk?.id === 'north';
+    const p = g.player.position;
+    for (const a of this.arms) {
+      a.ring.visible = live;
+      a.cooldown = Math.max(0, a.cooldown - dt);
+      if (!live) {
+        // Idle: folded in; after WARDEN dies, slumped.
+        a.boom.rotation.z = s.has('warden_down') ? -0.45 : 0;
+        a.tip.color.set(s.has('warden_down') ? 0x1a0f08 : PAL.amber2).multiplyScalar(s.has('warden_down') ? 1 : 0.6);
+        continue;
+      }
+      a.angle += a.speed * dt;
+      a.boom.rotation.set(0, a.angle, 0);
+      const dir = new THREE.Vector3(Math.cos(a.angle), 0, -Math.sin(a.angle));
+      const d = Math.hypot(p.x - a.pivot.x, p.z - a.pivot.z);
+      const near = d < a.reach + 1.5;
+      a.tip.color.set(PAL.amber2).multiplyScalar(Math.floor(g.t * (near ? 8 : 3)) % 2 ? 2.6 : 0.5);
+      if (!here || a.cooldown > 0) continue;
+      // Distance from the diver to the boom (a segment from the pivot to the tip).
+      const k = THREE.MathUtils.clamp((p.x - a.pivot.x) * dir.x + (p.z - a.pivot.z) * dir.z, 0, a.reach);
+      const cx = a.pivot.x + dir.x * k;
+      const cz = a.pivot.z + dir.z * k;
+      if (k > 0.4 && Math.hypot(p.x - cx, p.z - cz) < 0.55) {
+        a.cooldown = 1.1;
+        // Swept aside: pushed along the swing, away from the boom.
+        const from = new THREE.Vector3(cx, 0, cz).addScaledVector(new THREE.Vector3(-dir.z, 0, dir.x), -Math.sign(a.speed) * 0.6);
+        g.player.knockback(from, 9, 12);
+        g.audio.impact(0.45);
+        g.audio.zap(0.4);
+        g.rig.shake(0.3);
+        s.chronicle.record('hazard', 'Swatted by a fabrication arm', { recklessness: 1 }, { once: 'arm_hit' });
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------------------
   // Per frame and on load
   // ---------------------------------------------------------------------------
 
   update(dt: number): void {
+    this.updateArms(dt);
     const s = this.s;
     if (!(this.peaked && this.variant === 'lockdown') || s.has('interlock_override') || this.resolved) return;
     this.cycleT -= dt;

@@ -5,6 +5,7 @@ import { heardAlibi, nightOf } from '../data/interview';
 import { GLIMPSE } from '../data/night';
 import { CELL } from '../data/maps';
 import type { TermLine } from '../ui/Terminal';
+import { WARDEN_SAYS } from '../data/wardenLines';
 import type { Level } from '../world/Level';
 
 /**
@@ -217,7 +218,7 @@ export class NorthWing {
       {
         title: 'EREBUS-9 FLIGHT RECORDER — AUDIO FRAGMENTS',
         items: [
-          ...g.story.spike.sourceItem('cipher', 'EXTRACT CIPHER SEED', ['> COPYING KEY MATERIAL FROM RECORDER BUFFER ... OK', '> CIPHER SEED STORED IN SUIT BUFFER'], () => g.story.warden.say('You are copying my keys, Contractor Vance. That is noted.', 1.2)),
+          ...g.story.spike.sourceItem('cipher', 'EXTRACT CIPHER SEED', ['> COPYING KEY MATERIAL FROM RECORDER BUFFER ... OK', '> CIPHER SEED STORED IN SUIT BUFFER'], () => g.story.warden.say(WARDEN_SAYS.cipherCopied, 1.2)),
           {
             label: 'FRAGMENT 03:10 (BRIDGE)',
             run: (): TermLine[] => {

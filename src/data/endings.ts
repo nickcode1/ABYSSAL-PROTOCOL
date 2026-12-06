@@ -79,7 +79,12 @@ function crisisBeats(s: GameState, b: Boarding, o: CrisisOutcome, stayed: CrewId
   else if (o.diagnosisRight) report.push('You knew exactly what WARDEN was doing. Your report proves it. It just came too late for Erebus-9.');
   else if (o.diagnosis) report.push('Your report names the wrong protocol. The inquiry believes it, for a while.');
   else report.push('Your report calls it "a systems fault". Nobody on the surface ever learns what WARDEN-09 was doing.');
-  if (subLost) report.splice(0, report.length, o.status === 'stopped' ? 'Nobody surfaces to file a report.' :'Nobody surfaces to file a report. Nobody on the surface ever learns what WARDEN-09 was doing.');
+  if (subLost)
+    report.splice(
+      0,
+      report.length,
+      o.status === 'stopped' ? 'Nobody survives to tell anyone what really happened down there.' : 'Nobody survives to tell anyone what really happened. Nobody on the surface ever learns what WARDEN-09 was doing.',
+    );
   report.push(
     o.status === 'stopped'
       ? subLost

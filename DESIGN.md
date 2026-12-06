@@ -140,7 +140,7 @@ Vance is a salvage diver, not a soldier. Fear comes from a few dangerous things 
 - **The same baseline threats in every run**, justified by the Bay 04 breach at 6,000 m. A crisis changes how they behave, never which enemies exist.
 - **Behaviour clues are evidence sources.** A behavioural tell (spoofed packets on a drone, crawlers clustering on a warm duct) maps onto an evidence type in the matrix (§4.2), is seeded like any other source, and passes `npm run validate`: it appears in at least two crises, true sources sit in two wings, and it can be planted. Behaviour that maps to no evidence type is atmosphere and proves nothing.
 - **Overlapping symptoms.** Every strange event has at least two plausible explanations until scanned. A welded door: a survivor hiding, an infected crew member, or a lockdown. A hostile crew member: infected, fed spoofed comms, or protecting a fragment. Flicker and static: blast damage, a reactor leak, or a resonance field.
-- **WARDEN-09 is a baseline voice.** It is installed in every run (it was put there to contain Bathys) and speaks on the PA in all of them: in WARDEN runs it is the cause; in others it enforces a real quarantine, glitches, or is frightened. Its presence proves nothing; its packets and logs (E3, E4) do. *The current build's WARDEN lines are WARDEN-run only and must be rewritten as baseline when the Pathogen crisis is built.*
+- **WARDEN-09 is a baseline voice.** It is installed in every run (it was put there to contain Bathys) and speaks on the PA in all of them: in WARDEN runs it is the cause; in others it enforces a real quarantine, glitches, or is frightened. Its presence proves nothing; its packets and logs (E3, E4) do. *All of WARDEN's lines live in `src/data/wardenLines.ts`; they are WARDEN-run only today and must be rewritten as baseline when the Pathogen crisis is built.*
 - **The Apex Organism is never clearly seen before the diagnosis is locked.** Before that it shows only through shared symptoms (fauna fleeing, vents rattling, unreliable crew reports) and scanner readings that another crisis also produces. Huge shapes outside the glass are a baseline in every run.
 
 ### 6.3 Baseline threats
@@ -227,8 +227,8 @@ Lore is **layered and optional**: never required to diagnose, always rewarding t
 1. ✅ Engine, wings, saboteur mystery, endgame (M1–M4).
 2. ✅ Art direction and the Docking Bay 04 prologue.
 3. ✅ Art pass: clean image, orthographic camera, lighting, ink outlines, characters, clutter, windows.
-4. ▶ **WARDEN-09 vertical slice**: crisis framework, evidence matrix and journal, `THERMAL_ENV`, scattered crew, interference field, hazard-lockdown drones, decryption spike, finale set piece, endings. Plan: `docs/M5-WARDEN-09.md`.
-5. Baseline threats: trench fauna, crew standoffs and treatment, cracked visor, minimap tracker, WARDEN as a baseline voice (§6.5).
+4. ✅ **WARDEN-09 vertical slice**: crisis framework, evidence matrix and journal, `THERMAL_ENV`, scattered crew, interference field, hazard-lockdown drones, decryption spike, finale set piece, endings. Plan: `docs/M5-WARDEN-09.md`.
+5. ▶ Baseline threats: trench fauna, crew standoffs and treatment, cracked visor, minimap tracker, WARDEN as a baseline voice (§6.5).
 6. Trench Pathogen.
 7. Trench Resonance.
 8. Apex Organism.

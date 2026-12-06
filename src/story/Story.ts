@@ -270,6 +270,7 @@ export class Story {
     this.south.enterChunk(level);
     this.north.enterChunk(level);
     this.prologue.enterChunk(level);
+    this.warden.enterChunk(level);
   }
 
   // =========================================================================

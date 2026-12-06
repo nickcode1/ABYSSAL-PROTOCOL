@@ -4,6 +4,7 @@ import { ENTRY, type DatabankEntry } from '../data/databank';
 import { CELL, type ChunkId } from '../data/maps';
 import { prologueRefs } from '../world/build/prologue';
 import type { Level } from '../world/Level';
+import { WARDEN_SAYS } from '../data/wardenLines';
 import { esc } from '../ui/dom';
 
 /** How far a research target can be from the diver and still be scanned. */
@@ -195,7 +196,7 @@ export class Research {
     const s = this.s;
     s.setFlag(`warden_probe:${t.id}`);
     if (s.setFlag('warden_noticed')) {
-      this.g.story.warden.say('Diagnostic access logged. Please step away from the hardware, contractor.', 1.0);
+      this.g.story.warden.say(WARDEN_SAYS.hardwareProbed, 1.0);
     }
   }
 

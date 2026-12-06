@@ -2347,3 +2347,45 @@ kbd {
 .crisis-head.running {
   color: #e6806f;
 }
+
+/* ---- WARDEN-09: its own consoles, and its watermark on everyone else's ---- */
+#term-body .wm {
+  color: #ff6a5a;
+  font-size: 18px;
+  letter-spacing: 0.08em;
+  opacity: 0.85;
+  animation: wm-flicker 2.4s steps(1) infinite;
+}
+@keyframes wm-flicker {
+  0%, 86%, 100% { opacity: 0.85; }
+  88% { opacity: 0.2; }
+  92% { opacity: 0.7; }
+}
+#terminal.warden .crt {
+  background: #140405;
+  border-color: #5a1a16;
+  box-shadow:
+    0 0 0 4px #2a0a09,
+    0 0 0 8px var(--void),
+    10px 10px 0 8px rgba(0, 0, 0, 0.5);
+  color: #ff8a7a;
+}
+#terminal.warden .crt-head {
+  border-bottom-color: #5a1a16;
+}
+#terminal.warden #term-title {
+  animation: warden-glitch 3.1s steps(1) infinite;
+}
+@keyframes warden-glitch {
+  0%, 90%, 100% { transform: none; opacity: 1; }
+  91% { transform: translateX(3px); opacity: 0.6; }
+  93% { transform: translateX(-2px); }
+  95% { opacity: 0.3; }
+}
+#terminal.warden #term-body .item.sel {
+  background: #ff8a7a;
+  color: #140405;
+}
+#terminal.warden .crt {
+  border-color: #5a1a16 !important;
+}
