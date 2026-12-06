@@ -166,7 +166,7 @@ Ripping a drone's battery out is the earned "win": permanent, risky (you must ge
 
 ### 6.5 Build order
 
-1. **M5 (WARDEN-09):** hazard-lockdown drones, generalising `systems/Security.ts` into a shared sense model (sight cone, light, noise, heat); tether battery-rip and welder stun; WARDEN wakes a patrol at beat 3 and turns drones (and hijacked fabrication arms) on you in the finale. The pinger is a fabricator recipe (step 9).
+1. **M5 (WARDEN-09), built in step 9b:** hazard-lockdown drones, generalising `systems/Security.ts` into a shared sense model (sight cone, light, noise, heat); tether battery-rip and welder stun; WARDEN wakes a patrol at beat 3 and turns drones (and hijacked fabrication arms) on you in the finale. The pinger is a fabricator recipe (step 9).
 2. **Baseline threats milestone, before Pathogen:** fauna on the same sense model (including small, fightable ones), crew standoffs and treatment, the cracked visor, the minimap tracker, WARDEN as a baseline voice, and cross-crisis checks in the validator.
 3. **Apex Organism:** the stalker AI, built on the same sense model and validator.
 

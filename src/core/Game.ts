@@ -14,6 +14,7 @@ import { Story } from '../story/Story';
 import { Flashlight } from '../systems/Flashlight';
 import { Interference } from '../systems/Interference';
 import { Flora } from '../systems/Flora';
+import { Drones } from '../systems/Drones';
 import { Security } from '../systems/Security';
 import { Tether } from '../systems/Tether';
 import { Hazards } from '../systems/Hazards';
@@ -135,6 +136,8 @@ export class Game {
   readonly welder: Welder;
   readonly flora: Flora;
   readonly tether: Tether;
+  /** Every hazard-lockdown drone in the station (North security's and WARDEN's). */
+  readonly drones: Drones;
   readonly security: Security;
   private hemi = new THREE.HemisphereLight(0x8e9c98, 0x283333, 6);
   readonly interactions = new InteractionSystem();
@@ -193,6 +196,7 @@ export class Game {
   private nextBark = new Map<CrewId, number>();
   private wasScanning = false;
   private wasWelding = false;
+  private weldNoise = 0;
   private fpsAccum = { frames: 0, time: 0, value: 60 };
   private lastDenyToast = -10;
   private sparkTimers: number[];
@@ -252,9 +256,15 @@ export class Game {
     this.player.viewRight.copy(this.rig.right);
     this.player.viewDown.copy(this.rig.down);
     this.scene.add(this.player.model.root);
-    this.player.onFootstep = () => (this.player.speedScale < 1 ? this.audio.splash() : this.audio.footstep());
+    this.player.onFootstep = () => {
+      if (this.player.speedScale < 1) this.audio.splash();
+      else this.audio.footstep();
+      // Footsteps carry a couple of metres: drones right next to you turn to look.
+      this.drones.noise(this.player.position, 2.4);
+    };
     this.player.onDash = (p, dir) => {
       this.audio.dash();
+      this.drones.noise(p, 7);
       for (let i = 0; i < 12; i++)
         this.dust.emit(p.x + (Math.random() - 0.5) * 0.5, 0.15, p.z + (Math.random() - 0.5) * 0.5, -dir.x * 2 + (Math.random() - 0.5) * 2, 0.6 + Math.random(), -dir.z * 2 + (Math.random() - 0.5) * 2, 0.6);
     };
@@ -352,7 +362,8 @@ export class Game {
     this.welder = new Welder(this.scene);
     this.flora = new Flora(this.station, this.scene);
     this.tether = new Tether(this.scene);
-    this.security = new Security(this.station.level('north'), this.scene, this.station.collision);
+    this.drones = new Drones(this.scene, this.station.collision, this.lights.sources);
+    this.security = new Security(this.station.level('north'), this.drones);
     this.wireHazards();
 
     this.renderer = new Renderer(container, this.scene, this.rig, this.settings);
@@ -361,7 +372,7 @@ export class Game {
       this.hazards.resize(ih);
       this.flora.resize(ih);
       this.tether.resize(ih);
-      this.security.resize(ih);
+      this.drones.resize(ih);
       this.hud.setViewport(iw * scale, ih * scale);
     };
 
@@ -471,6 +482,8 @@ export class Game {
           this.player.position.copy(this.checkpoint);
         }
       }
+      // ?lampoff starts with the suit lamp off (drone sight cones shrink).
+      if (params.has('lampoff')) this.flashlight.on = false;
       // ?pingat=chunk:c,r drops a live pinger on that cell (G-throw stand-in for headless tests).
       const pa = params.get('pingat')?.match(/^(\w+):(-?\d+),(-?\d+)$/);
       const pl = pa && this.station.levels.find((x) => x.id === pa[1]);
@@ -938,6 +951,14 @@ export class Game {
     const weld = this.welder.update(dt, t, controlling && this.toolIndex === TOOL_WELDER, lmb && this.toolIndex === TOOL_WELDER, this.player.position, this.player.aimDir);
     if (weld.welding || this.wasWelding) this.audio.setWelding(weld.welding, weld.inZone);
     this.wasWelding = weld.welding;
+    // The arc is loud: drones nearby come to look while you weld.
+    this.weldNoise -= dt;
+    if (weld.welding && this.weldNoise <= 0) {
+      this.weldNoise = 0.5;
+      this.drones.noise(this.player.position, 6);
+    }
+    // Welder discharge: click with nothing to weld and a drone in arm's reach stuns it, at the cost of heat.
+    if (controlling && this.toolIndex === TOOL_WELDER && !weld.target && input.mousePressed(0)) this.welderStun();
     if (controlling) this.handleToolKeys();
 
     // ---- hazards & world ----
@@ -954,6 +975,7 @@ export class Game {
       los,
       controlling && here?.id === 'north',
     );
+    this.drones.update(dt, t, { player: this.player.position, lampOn: this.flashlight.on || scanning, chunk: controlling ? (here?.id ?? null) : null, los });
     if (this.hazards.draining && this.player.oxygen < 35) {
       this.o2AlarmTimer -= dt;
       if (this.o2AlarmTimer <= 0) {
@@ -1019,6 +1041,26 @@ export class Game {
       this.minimap.reveal(chunk.id);
       this.hud.setArea(chunk.name.toUpperCase());
       this.story.enterChunk(chunk);
+    }
+  }
+
+  /** Welder discharge into a drone at arm's reach: stuns it, spikes the heat needle (overheating locks the welder out). */
+  private welderStun(): void {
+    const d = this.drones.inFront(this.player.position, this.player.aimDir, 1.9);
+    if (!d || d.mode === 'stunned') return;
+    const r = this.welder.discharge(d.pos);
+    if (r === 'cooling') {
+      this.audio.deny();
+      return;
+    }
+    this.drones.stun(d);
+    this.drones.noise(this.player.position, 8);
+    this.audio.zap(0.9);
+    this.rig.shake(0.2);
+    this.state.chronicle.record('stealth', 'Stunned a drone with the welder', { pressure: 1 }, { once: 'drone_weld_stun' });
+    if (r === 'overheat') {
+      this.audio.overheat();
+      this.state.toast('Welder overheated — locked out while it cools.', 'warn');
     }
   }
 

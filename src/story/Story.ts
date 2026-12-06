@@ -10,6 +10,7 @@ import { Endgame } from './Endgame';
 import { Evidence } from './Evidence';
 import { Warden } from './Warden';
 import { Spike } from './Spike';
+import { Lockdown } from './Lockdown';
 import { NorthWing } from './NorthWing';
 import { Prologue } from './Prologue';
 import { SouthWing } from './SouthWing';
@@ -32,6 +33,7 @@ export class Story {
   readonly evidence: Evidence;
   readonly warden: Warden;
   readonly spike: Spike;
+  readonly lockdown: Lockdown;
 
   constructor(private g: Game) {
     this.atrium = g.station.level('atrium');
@@ -47,6 +49,7 @@ export class Story {
     this.evidence = new Evidence(g);
     this.warden = new Warden(g);
     this.spike = new Spike(g);
+    this.lockdown = new Lockdown(g);
     g.state.bus.on('flag', (f) => {
       if (f === 'code_beta') {
         g.audio.itemGet();
@@ -167,6 +170,7 @@ export class Story {
     this.prologue.applyWorld(instant);
     this.warden.applyWorld(instant);
     this.spike.applyWorld();
+    this.lockdown.applyWorld();
   }
 
   /** Whether a crew member can be spoken to face-to-face right now (others answer intercoms). */

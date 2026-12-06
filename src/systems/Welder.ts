@@ -59,6 +59,21 @@ export class Welder {
     return this.sparks;
   }
 
+  /**
+   * Emergency discharge into something at arm's reach (a drone, a small
+   * creature): a burst of sparks and a big jump on the heat needle. Past the
+   * top it overheats and the welder locks out while it cools.
+   */
+  discharge(at: THREE.Vector3): 'ok' | 'overheat' | 'cooling' {
+    if (this.cooldown > 0) return 'cooling';
+    this.heat += 0.45;
+    for (let i = 0; i < 26; i++) this.sparks.emit(at.x, at.y, at.z, (Math.random() - 0.5) * 7, Math.random() * 4, (Math.random() - 0.5) * 7, 0.3 + Math.random() * 0.4);
+    if (this.heat < 1) return 'ok';
+    this.heat = 0.25;
+    this.cooldown = 2.2;
+    return 'overheat';
+  }
+
   add(p: Omit<WeldPoint, 'progress' | 'done'> & { done?: boolean }): WeldPoint {
     const wp: WeldPoint = { progress: 0, ...p, done: p.done ?? false };
     this.points.push(wp);

@@ -48,6 +48,7 @@ Saves are a single checkpoint slot in localStorage. **NEW DIVE** on the title sc
 | Space | Dash (brief invulnerability) |
 | F | Lamp on/off |
 | 1–3 / Wheel | Switch multi-tool module (1 Scanner, 2 Arc Welder, 3 Mag-Tether). The Hydro-Suit is passive |
+| Drones | Their floor cone shows what they see: it doubles with your lamp on. Footsteps close by, dashes and welding draw them. Tether one to knock it down, then latch it again up close to rip its battery out (it stays down; the battery is a power cell). Welder: click a drone at arm's reach to stun it (spikes the heat needle) |
 | G | Throw a pinger (acoustic decoy, made at the M-1 fabricator): drones go to look |
 | Tab / M | Field dossier; inside it, 1 / 2 / 3 switch between the dossier, the evidence journal (mark evidence confirmed / ruled out / planted and watch the protocols narrow) and the research Databank |
 | Esc | Pause and settings: resolution (960×540 / 640×360 pixel grid), optional retro dithering and CRT scanlines (off by default), shadows, FPS, volume |

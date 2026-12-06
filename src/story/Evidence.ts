@@ -49,6 +49,7 @@ export class Evidence {
   }
 
   private posOf(src: EvidenceSource): THREE.Vector3 {
+    if (src.drone) return this.g.drones.byId(src.drone)?.pos.clone() ?? new THREE.Vector3();
     const [c, r] = src.at!;
     return this.g.station.level(src.chunk).cellCenter(c, r);
   }
@@ -56,7 +57,8 @@ export class Evidence {
   private registerPlace(src: EvidenceSource): void {
     const g = this.g;
     const s = this.s;
-    const p = this.posOf(src).setY(1);
+    // A drone source is scanned wherever the drone is: point at its live position.
+    const p = (src.drone && g.drones.byId(src.drone)?.pos) || this.posOf(src).setY(1);
     g.addScannable({
       id: `ev:${src.id}`,
       points: [p],

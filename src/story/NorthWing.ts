@@ -158,37 +158,15 @@ export class NorthWing {
       onInteract: () => this.bramUplink(),
     });
 
-    // Drones: the tether knocks them out of the air.
-    g.security.drones.forEach((d) =>
-      g.tether.add({
-        id: 'drone',
-        pos: () => d.pos,
-        label: 'DRONE',
-        enabled: () => d.mode === 'patrol' || d.mode === 'hunt',
-        onLatch: () => {
-          g.security.stun(d);
-          s.chronicle.record('stealth', 'Knocked a security drone out of the air', { pressure: 1 }, { once: 'drone_stun' });
-        },
-      }),
-    );
+    // Drone tether/welder handling, zaps and battery rips live in story/Lockdown.ts (all drones).
     g.security.onAlarm = (reason) => {
       s.setFlag('north_alarm');
       s.chronicle.record('stealth', `Tripped the North Wing security (${reason})`, { recklessness: 1 });
       g.audio.alarm();
       g.rig.shake(0.2);
       s.toast(reason === 'tripwire' ? 'LASER TRIPWIRE — SECURITY ALERT. The drone is coming.' : 'SPOTTED — SECURITY ALERT. The drone is coming.', 'alert');
-      if (s.setFlag('hint_security')) g.after(2.5, () => s.toast(`Knock the drone down with the Mag-Tether [${TOOL_TETHER + 1}], or break line of sight until the alarm ends.`, 'warn'));
-    };
-    g.security.onZap = (from) => {
-      g.player.knockback(from, 10, 16);
-      g.audio.zap(1);
-      g.audio.hurt();
-      g.rig.shake(0.4);
-      s.chronicle.record('hazard', 'Zapped by the security drone', { recklessness: 1 });
-    };
-    g.security.onStun = () => {
-      g.audio.zap(0.9);
-      g.audio.impact(0.25);
+      if (s.setFlag('hint_security'))
+        g.after(2.5, () => s.toast(`Kill your lamp [F] to shrink its sight, throw a pinger [G], or knock it down with the Mag-Tether [${TOOL_TETHER + 1}].`, 'warn'));
     };
   }
 

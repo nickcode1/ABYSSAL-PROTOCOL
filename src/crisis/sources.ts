@@ -26,6 +26,8 @@ export interface EvidenceSource {
   chunk: ChunkId;
   /** Chunk-local cell of the thing scanned (ignored for crew sources). */
   at?: [number, number];
+  /** A drone whose command traffic is the source (it moves; scanned wherever it is). */
+  drone?: string;
   /** Crew member whose BIO reading is the source (E1). */
   crew?: CrewId;
   /** Short name, e.g. "Bridge intercom panel". */
@@ -80,6 +82,7 @@ export const SOURCES: EvidenceSource[] = [
   { id: 'e3_w1', evidence: 'E3', chunk: 'atrium', at: [1, 6], name: 'W-1 intercom', live: 'A quarantine order went out on this line at 03:14 with Dr. Rostova\'s voiceprint. The carrier came from the server room, not the Bio-Lab.' },
   { id: 'e3_n3', evidence: 'E3', chunk: 'north', at: [30, 8], name: 'N-3 intercom', live: 'Calls on this line answer themselves: a reply is queued before the question finishes. No human types that fast.' },
   { id: 'e3_comms', evidence: 'E3', chunk: 'north', at: [30, 2], name: 'Comms array terminal', live: 'The distress beacon is still transmitting — to a relay that does not exist. Every outbound packet is being swallowed and answered locally.' },
+  { id: 'e3_drone', evidence: 'E3', chunk: 'north', drone: 'north_0', name: 'Lockdown drone (command link)', live: 'The drone is taking orders over its command link with an admin signature — but no admin session is open anywhere on the station. Someone is steering the lockdown.' },
   { id: 'e3_dock', evidence: 'E3', chunk: 'south', at: [32, 7], name: 'Dock PA horn', live: 'The PA played "all crew to the dock" at 03:20 with no microphone keyed anywhere on the station.' },
 
   // ---- E4 Log tampering (SIGNAL) ----
