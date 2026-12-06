@@ -120,6 +120,19 @@ export class Hud {
     this.dossierNew.textContent = '';
   }
 
+  private pingerKey = '';
+
+  /** Pinger count chip (hidden until the fabricator can make them). */
+  setPingers(n: number, known: boolean): void {
+    const key = `${n}:${known}`;
+    if (key === this.pingerKey) return;
+    this.pingerKey = key;
+    const el = $('pinger-slot');
+    el.classList.toggle('hidden', !known);
+    el.classList.toggle('empty', n === 0);
+    $('pinger-n').textContent = String(n);
+  }
+
   setVitals(o2: number, suit: number, lamp: boolean): void {
     // Suit integrity is always shown (it's your health); O₂ only appears when it's being drained.
     const key = `${Math.round(o2)}|${Math.round(suit)}|${lamp}`;

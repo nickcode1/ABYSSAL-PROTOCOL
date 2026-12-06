@@ -2,6 +2,7 @@ import type { CrewId } from '../data/crew';
 import { seedCrisis, type CrisisOverride } from './seed';
 import { SOURCES, seedSources } from './sources';
 import { narrow, type Mark } from './journal';
+import { spikeWorks } from './spike';
 import type { CrisisDef, CrisisRun, EvidenceId } from './types';
 import { CRISES } from './warden';
 
@@ -114,6 +115,8 @@ export function checkJournal(run: CrisisRun): Problem[] {
   for (const e of def.evidence) if (!v.evidence.includes(e)) ruled[e] = 'ruled_out';
   const left = narrow(def, ruled).filter((r) => r.standing !== 'eliminated');
   if (left.length !== 1 || left[0].id !== v.id) out.push({ rule: 'journal-elimination', detail: `${v.id}: ruling out the rest leaves ${left.map((r) => r.id).join(', ')}` });
+  // The spike works only with the true variant burned in.
+  for (const x of def.variants) if (spikeWorks(run, x.id) !== (x.id === v.id)) out.push({ rule: 'spike-cipher', detail: `${v.id}: a ${x.id} cipher ${x.id === v.id ? 'fails' : 'works'}` });
   const trusted = narrow(def, { ...marks, [run.planted]: 'confirmed' }).filter((r) => r.standing !== 'eliminated');
   if (trusted.length) out.push({ rule: 'journal-planted-contradicts', detail: `${v.id}: trusting planted ${run.planted} still leaves ${trusted.map((r) => r.id).join(', ')}` });
   return out;

@@ -301,6 +301,7 @@ export class SouthWing {
     const menu: TermMenu = {
       title: 'SUBMERSIBLE DOCK — CONTROL',
       items: [
+        ...(s.has('bram_online') ? g.story.spike.sourceItem('coupler', 'RELEASE SIGNAL COUPLER (UNIT-04 AUTH)', ['> UNIT-04: AUTHORISED. COUPLER HOUSING UNLOCKED.', '> SIGNAL COUPLER RELEASED. PLEASE RETURN IT.']) : []),
         {
           label: 'DOCK STATUS',
           run: (): TermLine[] => [

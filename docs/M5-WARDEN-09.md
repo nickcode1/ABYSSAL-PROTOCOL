@@ -88,6 +88,8 @@ The hostile actor (or WARDEN, if there is none) plants one false positive for an
 - **Run the spike**: a short console sequence. A correct cipher kills WARDEN's protocol, a wrong one triggers WARDEN's counter-move: hub load +1, the bridge seals, and one crew member is lost or trapped. One retry is allowed; a second failure leaves only "flee".
 - **Escape**: the existing sub readiness and boarding, now with the crisis outcome feeding the ending.
 
+**Built (step 9, `story/Spike.ts`, `crisis/spike.ts`):** the spike is learned from Sparks (after WARDEN has spoken to you) or from the WARDEN core schematic in the Databank (`spike_known`). Parts are salvaged raw at their sources (`part_raw:<id>`): the cipher seed from Sparks if trust ≥ 3, otherwise from the black-box recorder (WARDEN notices); the coupler from dock control once Bram is online; the cell from core control once the core runs. Each is fabricated at the M-1 bench (`part_fab:<id>`); the second fires beat 3. The diagnosis is locked per protocol on the Evidence page (`diagnosis:<variant>`) and burned in at assembly (`spike_assembled`, `spike_cipher:<variant>`); it is frozen after that. The bench also makes pingers (carry 2, thrown with G) that lure drones (`Security.lure`).
+
 ### 3.8 Scattered crew on arrival
 - **Thorne** has locked himself on the Command Bridge with WARDEN's core and talks over the bridge intercom. He holds Code Alpha and the bridge clearance.
 - **Toby** is hiding in maintenance closet M-1 and answers through the door. The keypad becomes "talk him into opening it" or "find the code".
@@ -171,7 +173,7 @@ Each step leaves the game playable, and is verified by type-check, a quick play-
 | 6 | ✅ **Scattered crew opening**: empty Atrium, Toby in M-1, Thorne on the bridge intercom, objective chain and dialogue | M | — | Prologue → Atrium flow reads cleanly; old Thorne/Toby beats no longer fire in the Atrium. |
 | 7 | ✅ **Interference field** (lamp, minimap, scanner) | S | 3 | Zone strength visibly scales effects; no frame cost spike. |
 | 8 | ✅ **WARDEN escalation beats** 1–3 and PA voice | M | 4, 7 | Each beat fires once, from its trigger, and survives save/load. |
-| 9 | **Fabricator and spike components**, plus the pinger (throwable decoy, DESIGN.md §6.4) | M | 4 | Components only from their sources; spike configured from the diagnosis lock; the pinger is made at the bench and draws attention when thrown. |
+| 9 | ✅ **Fabricator and spike components**, plus the pinger (throwable decoy, DESIGN.md §6.4) | M | 4 | Components only from their sources; spike configured from the diagnosis lock; the pinger is made at the bench and draws attention when thrown. |
 | 9b | **Hazard-lockdown drones** (DESIGN.md §6): `Security.ts` generalised into a shared sense model (sight cone, light, noise, heat); tether rips a drone's battery, welder stuns; WARDEN wakes a patrol at beat 3 | M | 7, 8 | Drones telegraph by light; lamp off and pingers get you past; a battery rip disables one for good; spoofed packets on a drone are an E3 source in WARDEN runs. |
 | 10 | **Command Bridge finale**: access via Thorne, spike run, success and failure, variant peaks | L | 6, 8, 9 | All three variants × right/wrong diagnosis play out; retry works once. |
 | 11 | **Endings** with crisis outcome | S | 10 | Composed endings mention the crisis result and WARDEN's fate. |

@@ -238,6 +238,7 @@ export class NorthWing {
       {
         title: 'EREBUS-9 FLIGHT RECORDER — AUDIO FRAGMENTS',
         items: [
+          ...g.story.spike.sourceItem('cipher', 'EXTRACT CIPHER SEED', ['> COPYING KEY MATERIAL FROM RECORDER BUFFER ... OK', '> CIPHER SEED STORED IN SUIT BUFFER'], () => g.story.warden.say('You are copying my keys, Mr. Vance. That is noted.', 1.2)),
           {
             label: 'FRAGMENT 03:10 (BRIDGE)',
             run: (): TermLine[] => {

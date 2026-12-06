@@ -15,7 +15,7 @@ const DRONE_SIGHT = 5.5;
 const STUN_TIME = 5.5;
 const REVEAL_TIME = 6;
 
-type DroneMode = 'patrol' | 'hunt' | 'stunned' | 'docked';
+type DroneMode = 'patrol' | 'hunt' | 'stunned' | 'docked' | 'lured';
 
 export interface Drone {
   pos: THREE.Vector3;
@@ -28,6 +28,9 @@ export interface Drone {
   eye: THREE.MeshBasicMaterial;
   light: LightSource;
   zapCooldown: number;
+  /** Where a pinger is calling it, and for how long. */
+  lure: THREE.Vector3 | null;
+  lureT: number;
 }
 
 /**
@@ -91,7 +94,7 @@ export class Security {
     scene.add(g);
     // Patrol the corridor the drone starts in: walk out each way until a wall.
     const path = this.patrolPath(spawn);
-    return { pos: spawn.clone().setY(1.5), heading: new THREE.Vector3(1, 0, 0), mode: 'patrol', stun: 0, path, leg: 0, group: g, eye, light, zapCooldown: 0 };
+    return { pos: spawn.clone().setY(1.5), heading: new THREE.Vector3(1, 0, 0), mode: 'patrol', stun: 0, path, leg: 0, group: g, eye, light, zapCooldown: 0, lure: null, lureT: 0 };
   }
 
   private patrolPath(spawn: THREE.Vector3): THREE.Vector3[] {
@@ -132,6 +135,23 @@ export class Security {
     d.stun = STUN_TIME;
     for (let i = 0; i < 24; i++) this.sparks.emit(d.pos.x, d.pos.y, d.pos.z, (Math.random() - 0.5) * 5, Math.random() * 4, (Math.random() - 0.5) * 5, 0.4 + Math.random() * 0.4);
     this.onStun?.(d);
+  }
+
+  /**
+   * A noise (a thrown pinger): every active drone within earshot breaks off
+   * its patrol or hunt and goes to look. It still sees you on the way.
+   */
+  lure(pos: THREE.Vector3, secs: number, radius = 16): number {
+    let n = 0;
+    for (const d of this.drones) {
+      if (d.mode === 'docked' || d.mode === 'stunned') continue;
+      if (Math.hypot(d.pos.x - pos.x, d.pos.z - pos.z) > radius) continue;
+      d.mode = 'lured';
+      d.lure = pos.clone().setY(1.5);
+      d.lureT = secs;
+      n++;
+    }
+    return n;
   }
 
   private raise(reason: 'camera' | 'tripwire' | 'drone'): void {
@@ -215,7 +235,16 @@ export class Security {
         if (d.stun <= 0) d.mode = this.alarm > 0 ? 'hunt' : 'patrol';
       } else {
         d.pos.y = 1.5 + (Math.floor(st * 3) % 2) * 0.06;
-        if (d.mode === 'hunt' && present) {
+        if (d.mode === 'lured' && d.lure) {
+          // Hover over the noise until it stops, then go back to whatever the alarm says.
+          d.lureT -= dt;
+          goal = d.lure;
+          speed = DRONE_HUNT_SPEED * 0.8;
+          if (d.lureT <= 0) {
+            d.lure = null;
+            d.mode = this.alarm > 0 ? 'hunt' : 'patrol';
+          }
+        } else if (d.mode === 'hunt' && present) {
           goal = pp;
           speed = DRONE_HUNT_SPEED;
         } else {
@@ -239,12 +268,16 @@ export class Security {
         }
       }
       // Patrol vision: a short cone in front, or anything right underneath.
-      if (present && d.mode === 'patrol') {
+      if (present && (d.mode === 'patrol' || d.mode === 'lured')) {
         const dx = pp.x - d.pos.x;
         const dz = pp.z - d.pos.z;
         const dist = Math.hypot(dx, dz);
         const ahead = dist > 0 ? (dx * d.heading.x + dz * d.heading.z) / dist : 1;
-        if ((dist < DRONE_SIGHT && ahead > 0.5) || dist < 1.8) if (los(d.pos.clone().setY(0), pp)) this.raise('drone');
+        if ((dist < DRONE_SIGHT && ahead > 0.5) || dist < 1.8) if (los(d.pos.clone().setY(0), pp)) {
+          d.lure = null;
+          d.mode = 'hunt';
+          this.raise('drone');
+        }
       }
       if (present && d.mode === 'hunt' && d.zapCooldown <= 0 && Math.hypot(pp.x - d.pos.x, pp.z - d.pos.z) < 0.95) {
         d.zapCooldown = 1.4;

@@ -424,8 +424,52 @@ export const sparks: DialogueTree = {
       text: "Cameras are up. Comms is dead. Coffee's gone. What do you need?",
       choices: [
         { text: 'Who do you think did this?', tone: 'suspicious', next: 'suspects_again' },
+        {
+          text: 'The PA knows my name. Something on this station is running itself.',
+          ifNotFlag: 'spike_known',
+          when: (s) => s.has('warden_beat1') || s.has('warden_noticed'),
+          next: 'warden',
+        },
+        { text: 'I need a cipher seed for the spike.', ifFlag: 'spike_known', ifNotFlag: 'part_raw:cipher', when: (s) => s.chronicle.trustOf('sparks') >= 3, next: 'cipher_yes' },
+        { text: 'I need a cipher seed for the spike.', ifFlag: 'spike_known', ifNotFlag: 'part_raw:cipher', when: (s) => s.chronicle.trustOf('sparks') < 3, next: 'cipher_no' },
         { text: 'Later.', next: null },
       ],
+    },
+    warden: {
+      speaker: 'sparks',
+      mood: 'guarded',
+      text: "WARDEN-09. Containment intelligence — Bathys protocol. It's not supposed to have opinions. If it's running a protocol on us, there's one way to stop it: a hardware decryption spike on its core. Cipher seed, a signal coupler off the dock bus, a power cell from the geothermal bank. There's a fabricator bench under the welder rack in M-1 — my closet.",
+      effects: [{ type: 'flag', flag: 'spike_known' }],
+      choices: [
+        { text: 'And the cipher? How does it know what to kill?', tone: 'pragmatic', next: 'cipher_how' },
+        { text: "You knew about this thing and said nothing?", tone: 'suspicious', next: 'knew', effects: [{ type: 'trust', npc: 'sparks', amount: -2 }] },
+      ],
+    },
+    cipher_how: {
+      speaker: 'sparks',
+      text: "It doesn't. You tell it. The spike only cuts the protocol you burn into the cipher — pick wrong and WARDEN just gets angrier. So be sure. Work out what it's actually doing first.",
+      next: null,
+    },
+    knew: {
+      speaker: 'sparks',
+      mood: 'angry',
+      text: "I knew it existed. Everyone did. Nobody thought it would wake up. ...Build the spike, contractor. Then you can yell at me.",
+      next: null,
+    },
+    cipher_yes: {
+      speaker: 'sparks',
+      text: "...Fine. Here. Comms master key, sliced down to a seed. If you lose it, don't come back.",
+      effects: [
+        { type: 'flag', flag: 'part_raw:cipher' },
+        { type: 'note', id: 'cipher_sparks', title: 'Cipher seed', text: 'Sparks trusted me with a cipher seed cut from the comms master key.' },
+      ],
+      next: null,
+    },
+    cipher_no: {
+      speaker: 'sparks',
+      mood: 'guarded',
+      text: "My master key, to a contractor I met an hour ago? No. ...The flight recorder keeps a copy of everything. If you're so sure, take it from there. WARDEN will notice.",
+      next: null,
     },
     suspects_again: {
       speaker: 'sparks',

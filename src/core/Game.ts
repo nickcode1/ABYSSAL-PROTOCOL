@@ -413,6 +413,11 @@ export class Game {
       if (mark !== 'none') this.state.chronicle.record('journal', `Marked ${e} ${mark}`, { diligence: 1 }, { once: `mark_${e}` });
       this.save();
     };
+    this.dossier.onLock = (variant) => {
+      this.audio.beep(variant ? 330 : 420, 0.18, 0.06, 'square');
+      if (variant) this.state.chronicle.record('journal', `Locked diagnosis: ${variant}`, { diligence: 1 });
+      this.save();
+    };
     this.dossier.setDatabank({ has: (id) => this.databank.has(id), fresh: (id) => this.databank.fresh.has(id), fragments: (e) => this.research.fragments(e) });
     this.schedules.refresh();
     this.wireState();
@@ -466,6 +471,10 @@ export class Game {
           this.player.position.copy(this.checkpoint);
         }
       }
+      // ?pingat=chunk:c,r drops a live pinger on that cell (G-throw stand-in for headless tests).
+      const pa = params.get('pingat')?.match(/^(\w+):(-?\d+),(-?\d+)$/);
+      const pl = pa && this.station.levels.find((x) => x.id === pa[1]);
+      if (pa && pl) this.after(0.3, () => this.story.spike.dropPinger(pl.cellCenter(Number(pa[2]), Number(pa[3]))));
       // ?fire=a,b sets flags *with* their flag events (unlike ?flags), so story reactions run: e.g. fire=spike_parts_2.
       const fire = params.get('fire');
       if (fire) this.after(0.3, () => fire.split(',').forEach((f) => this.state.setFlag(f.trim())));

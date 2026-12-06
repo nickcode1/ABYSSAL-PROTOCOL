@@ -9,6 +9,7 @@ import { CATEGORY_NAME, DATABANK, type DatabankCategory, type DatabankEntry } fr
 import { EVIDENCE } from '../crisis/evidence';
 import { MARKS, MARK_LABEL, narrow, type Mark } from '../crisis/journal';
 import { SOURCES } from '../crisis/sources';
+import { SPIKE_PARTS } from '../crisis/spike';
 import type { CrisisDef, EvidenceId } from '../crisis/types';
 import { CRISES } from '../crisis/warden';
 
@@ -53,10 +54,31 @@ export class Dossier {
     this.root.addEventListener('mousedown', (e) => e.stopPropagation());
     for (const b of this.root.querySelectorAll<HTMLButtonElement>('.dtab')) b.addEventListener('click', () => this.setPage(b.dataset.page as DossierPage));
     this.evidenceEl.addEventListener('click', (e) => {
+      const lock = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-lock]');
+      if (lock) return this.toggleLock(lock.dataset.lock!);
       const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-ev][data-mark]');
       if (!b) return;
       this.toggleMark(b.dataset.ev as EvidenceId, b.dataset.mark as Exclude<Mark, 'none'>);
     });
+  }
+
+  /** The locked diagnosis (`diagnosis:<variant>`), or null. */
+  lockedVariant(): string | null {
+    for (const f of this.state.flags) if (f.startsWith('diagnosis:')) return f.slice('diagnosis:'.length);
+    return null;
+  }
+
+  /** Called when the diagnosis lock changes (sound, chronicle, save). */
+  onLock: (variant: string | null) => void = () => {};
+
+  /** Lock (or unlock) a diagnosis. Frozen once the spike's cipher is burned. */
+  private toggleLock(variant: string): void {
+    if (this.state.has('spike_assembled')) return;
+    const next = this.lockedVariant() === variant ? null : variant;
+    for (const f of [...this.state.flags]) if (f.startsWith('diagnosis:')) this.state.clearFlag(f);
+    if (next) this.state.setFlag(`diagnosis:${next}`);
+    this.onLock(next);
+    this.renderEvidence();
   }
 
   // ---------------------------------------------------------------------------
@@ -140,12 +162,34 @@ export class Dossier {
         const r = result.find((x) => x.id === v.id)!;
         const chips = v.evidence.map((e) => `<span class="ev-chip mark-${marks[e] ?? 'none'}">${e} ${esc(EVIDENCE[e].name)}</span>`).join('');
         const tag = r.standing === 'eliminated' ? `ELIMINATED · ${esc(r.why ?? '')}` : r.standing === 'match' ? 'MATCH' : 'POSSIBLE';
-        return `<div class="ev-variant ${r.standing}"><div class="ev-head"><b>${esc(v.name)}</b><span class="ev-standing">${tag}</span></div><div class="ev-chips">${chips}</div></div>`;
+        const locked = this.lockedVariant() === v.id;
+        const frozen = this.state.has('spike_assembled');
+        const lockBtn = frozen
+          ? locked
+            ? '<span class="ev-lock on">BURNED INTO SPIKE</span>'
+            : ''
+          : `<button class="ev-lock${locked ? ' on' : ''}" data-lock="${v.id}">${locked ? 'LOCKED · CLICK TO UNLOCK' : 'LOCK DIAGNOSIS'}</button>`;
+        return `<div class="ev-variant ${r.standing}${locked ? ' locked' : ''}"><div class="ev-head"><b>${esc(v.name)}</b><span class="ev-standing">${tag}</span></div><div class="ev-chips">${chips}</div>${lockBtn}</div>`;
       })
       .join('');
 
     $('ev-count').textContent = anyFound ? `${def.evidence.filter((e) => this.findings(e).positive > 0).length}` : '';
-    this.evidenceEl.innerHTML = `<section><h3>EVIDENCE</h3>${rows}</section><section><h3>${esc(def.name)} · PROTOCOLS</h3>${variants}<p class="ev-verdict">${verdict}</p><p class="ev-legend">CONFIRMED: it's real · RULED OUT: it isn't happening · PLANTED?: someone faked it (ignored when narrowing)</p></section>`;
+    this.evidenceEl.innerHTML = `<section><h3>EVIDENCE</h3>${rows}</section><section><h3>${esc(def.name)} · PROTOCOLS</h3>${variants}<p class="ev-verdict">${verdict}</p><p class="ev-legend">CONFIRMED: it's real · RULED OUT: it isn't happening · PLANTED?: someone faked it (ignored when narrowing)</p>${this.countermeasure()}</section>`;
+  }
+
+  /** The spike's parts and state, once Vance knows the plan. */
+  private countermeasure(): string {
+    const s = this.state;
+    if (!s.has('spike_known')) return '';
+    const state = (id: string) => (s.has(`part_fab:${id}`) ? ['FABRICATED', 'fab'] : s.has(`part_raw:${id}`) ? ['SALVAGED', 'raw'] : ['MISSING', 'missing']);
+    const rows = SPIKE_PARTS.map((p) => {
+      const [label, cls] = state(p.id);
+      return `<li class="sp-${cls}"><b>${esc(p.name)}</b> <span>${label}</span><br/><i>${esc(p.source)}</i></li>`;
+    }).join('');
+    const lock = this.lockedVariant();
+    const name = (id: string) => this.crisisDef.variants.find((v) => v.id === id)?.name ?? id;
+    const status = s.has('spike_assembled') ? `Spike assembled. Cipher: ${esc(name(lock ?? ''))}.` : lock ? `Diagnosis locked: ${esc(name(lock))}. Assemble at the M-1 bench.` : 'Lock a diagnosis above before you assemble.';
+    return `<h3 class="map-h">COUNTERMEASURE · DECRYPTION SPIKE</h3><ul class="sp-parts">${rows}</ul><p class="ev-verdict">${status}</p>`;
   }
 
   setDatabank(src: DatabankSource): void {

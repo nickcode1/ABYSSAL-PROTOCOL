@@ -135,7 +135,7 @@ export class Warden {
     const s = this.s;
     const n = this.atrium.doors.find((d) => d.ch === 'N');
     const beats = [1, 2, 3].filter((i) => s.has(`warden_beat${i}`)).join(',') || 'none';
-    return `beats=${beats}  N-1=${n ? (n.powered ? 'open' : 'shut') : '?'}  field=${this.g.interference.level.toFixed(2)}`;
+    return `beats=${beats}  N-1=${n ? (n.powered ? 'open' : 'shut') : '?'}  field=${this.g.interference.level.toFixed(2)}  drones=${this.g.security.drones.map((d) => d.mode).join('/')}`;
   }
 
   private register(): void {

@@ -9,6 +9,7 @@ import type { Level } from '../world/Level';
 import { Endgame } from './Endgame';
 import { Evidence } from './Evidence';
 import { Warden } from './Warden';
+import { Spike } from './Spike';
 import { NorthWing } from './NorthWing';
 import { Prologue } from './Prologue';
 import { SouthWing } from './SouthWing';
@@ -30,6 +31,7 @@ export class Story {
   readonly prologue: Prologue;
   readonly evidence: Evidence;
   readonly warden: Warden;
+  readonly spike: Spike;
 
   constructor(private g: Game) {
     this.atrium = g.station.level('atrium');
@@ -44,6 +46,7 @@ export class Story {
     this.prologue = new Prologue(g);
     this.evidence = new Evidence(g);
     this.warden = new Warden(g);
+    this.spike = new Spike(g);
     g.state.bus.on('flag', (f) => {
       if (f === 'code_beta') {
         g.audio.itemGet();
@@ -163,6 +166,7 @@ export class Story {
     this.endgame.applyWorld(instant);
     this.prologue.applyWorld(instant);
     this.warden.applyWorld(instant);
+    this.spike.applyWorld();
   }
 
   /** Whether a crew member can be spoken to face-to-face right now (others answer intercoms). */
@@ -192,6 +196,7 @@ export class Story {
     this.prologue.update(dt);
     this.evidence.update(dt);
     this.warden.update();
+    this.spike.update(dt);
     const g = this.g;
     this.updateScattered();
     const sato = g.npc('sato');
@@ -722,6 +727,7 @@ export class Story {
     const menu: TermMenu = {
       title: 'GEOTHERMAL CORE CONTROL — E-WING',
       items: [
+        ...(s.has('core_online') ? this.spike.sourceItem('cell', 'EJECT SPARE POWER CELL', ['> CELL BANK 3 ........ EJECTING', '> SPARE POWER CELL RELEASED. OUTPUT -4 MW.']) : []),
         {
           label: 'CORE STATUS',
           run: () =>

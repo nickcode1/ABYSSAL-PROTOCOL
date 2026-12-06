@@ -2276,3 +2276,59 @@ kbd {
   content: 'WARDEN-09 // PA  ';
   color: var(--red);
 }
+
+/* ---- Pinger count (G) ---- */
+#pinger-slot {
+  display: grid;
+  place-items: center;
+  font: calc(var(--px) * 9) / 1 var(--pixel);
+  color: var(--amber-hi);
+}
+#pinger-slot.hidden {
+  display: none;
+}
+#pinger-slot.empty {
+  color: var(--dim);
+}
+#pinger-n::before {
+  content: '◉';
+  margin-right: var(--px);
+}
+
+/* ---- Diagnosis lock and countermeasure (evidence page) ---- */
+.ev-lock {
+  margin-top: calc(var(--px) * 2);
+  font: calc(var(--px) * 7) / 1 var(--pixel);
+  color: var(--amber-hi);
+  background: transparent;
+  border: var(--px) solid var(--amber);
+  padding: calc(var(--px) * 2) calc(var(--px) * 3);
+  cursor: pointer;
+  display: inline-block;
+}
+.ev-lock.on {
+  color: var(--void);
+  background: var(--amber);
+}
+.ev-variant.locked {
+  border-left-color: var(--amber);
+}
+.ev-variant.eliminated .ev-lock {
+  opacity: 0.6;
+}
+.sp-parts {
+  list-style: none;
+  padding: 0;
+  margin: calc(var(--px) * 2) 0;
+}
+.sp-parts li {
+  border-left: var(--px) solid var(--border);
+  padding: var(--px) 0 var(--px) calc(var(--px) * 4);
+  margin-bottom: calc(var(--px) * 2);
+}
+.sp-parts li b { color: var(--ink); font-weight: normal; }
+.sp-parts li i { color: var(--dim); font-style: normal; }
+.sp-parts li.sp-missing span { color: var(--red); }
+.sp-parts li.sp-raw span { color: var(--amber-hi); }
+.sp-parts li.sp-fab { border-left-color: var(--green); }
+.sp-parts li.sp-fab span { color: var(--green); }
