@@ -7,6 +7,7 @@ import { STAGES } from '../state/GameState';
 import type { TermLine, TermMenu } from '../ui/Terminal';
 import type { Level } from '../world/Level';
 import { Endgame } from './Endgame';
+import { Evidence } from './Evidence';
 import { NorthWing } from './NorthWing';
 import { Prologue } from './Prologue';
 import { SouthWing } from './SouthWing';
@@ -26,6 +27,7 @@ export class Story {
   readonly north: NorthWing;
   readonly endgame: Endgame;
   readonly prologue: Prologue;
+  readonly evidence: Evidence;
 
   constructor(private g: Game) {
     this.atrium = g.station.level('atrium');
@@ -38,6 +40,7 @@ export class Story {
     this.north = new NorthWing(g);
     this.endgame = new Endgame(g);
     this.prologue = new Prologue(g);
+    this.evidence = new Evidence(g);
     g.state.bus.on('flag', (f) => {
       if (f === 'code_beta') {
         g.audio.itemGet();
@@ -183,6 +186,7 @@ export class Story {
     this.north.update(dt);
     this.endgame.update(dt);
     this.prologue.update(dt);
+    this.evidence.update(dt);
     const g = this.g;
     this.updateScattered();
     const sato = g.npc('sato');

@@ -1,5 +1,6 @@
 import type { CrewId } from '../data/crew';
 import { seedCrisis, type CrisisOverride } from './seed';
+import { SOURCES, seedSources } from './sources';
 import type { CrisisDef, CrisisRun, EvidenceId } from './types';
 import { CRISES } from './warden';
 
@@ -13,9 +14,9 @@ import { CRISES } from './warden';
  * - **Run rules** on one seeded run: the planted clue is a false positive that
  *   can never complete a *different* variant, and the human layer is sane.
  *
- * Evidence *sources* (where each type can be found in the station) are added
- * in step 4; the rules for them (≥2 findable sources per true type, in
- * different wings) will be added here then.
+ * - **Source rules** (crisis/sources.ts): every type has sources in two or
+ *   more wings; each run has two live sources in different wings per true
+ *   type, exactly one planted source, and no live source for a false type.
  */
 
 export interface Problem {
@@ -64,6 +65,35 @@ export function checkDefinition(def: CrisisDef): Problem[] {
   return out;
 }
 
+/** Design rule: every evidence type a crisis uses has sources in at least two different wings. */
+export function checkSourceTable(def: CrisisDef): Problem[] {
+  const out: Problem[] = [];
+  for (const e of def.evidence) {
+    const chunks = new Set(SOURCES.filter((s) => s.evidence === e).map((s) => s.chunk));
+    if (chunks.size < 2) out.push({ rule: 'sources-two-wings', detail: `${def.id}: ${e} has sources in ${chunks.size} wing(s)` });
+  }
+  return out;
+}
+
+/** Run rule: 2 live sources in different wings per true type, one planted source of the planted type, nothing else positive. */
+export function checkSourceRun(seed: number, run: CrisisRun): Problem[] {
+  const out: Problem[] = [];
+  const def = CRISES[run.crisis] as CrisisDef;
+  const v = def.variants.find((x) => x.id === run.variant);
+  if (!v) return out;
+  const status = seedSources(seed, run);
+  for (const e of v.evidence) {
+    const live = SOURCES.filter((s) => s.evidence === e && status[s.id] === 'live');
+    if (live.length < 2 || new Set(live.map((s) => s.chunk)).size < 2) out.push({ rule: 'live-two-wings', detail: `${run.variant}: ${e} live in ${live.map((s) => s.id).join(', ') || 'nothing'}` });
+    if (live.some((s) => s.crew === run.human.actor)) out.push({ rule: 'actor-not-victim', detail: `${run.variant}: E1 reads the actor ${run.human.actor}` });
+  }
+  const planted = SOURCES.filter((s) => status[s.id] === 'planted');
+  if (planted.length !== 1 || planted[0].evidence !== run.planted) out.push({ rule: 'one-planted-source', detail: `planted sources: ${planted.map((s) => s.id).join(', ') || 'none'} for ${run.planted}` });
+  const stray = SOURCES.filter((s) => status[s.id] === 'live' && !v.evidence.includes(s.evidence));
+  if (stray.length) out.push({ rule: 'no-false-live', detail: `live sources for false types: ${stray.map((s) => s.id).join(', ')}` });
+  return out;
+}
+
 /** Evidence types that, if genuine, identify one variant on their own. */
 export function telltales(def: CrisisDef): EvidenceId[] {
   return def.evidence.filter((e) => def.variants.filter((v) => v.evidence.includes(e)).length === 1);
@@ -98,14 +128,14 @@ export interface Report {
 /** Check every crisis definition, then `count` seeded runs (all actors, every forced variant too). */
 export function validateAll(count: number, actors: CrewId[]): Report {
   const report: Report = { runs: 0, problems: [], variants: {}, planted: {} };
-  for (const def of Object.values(CRISES)) for (const p of checkDefinition(def as CrisisDef)) report.problems.push(p);
+  for (const def of Object.values(CRISES)) for (const p of [...checkDefinition(def as CrisisDef), ...checkSourceTable(def as CrisisDef)]) report.problems.push(p);
   const plantedSeen = new Set<string>();
   const tally = (run: CrisisRun, seed: number, override: CrisisOverride | null) => {
     report.runs++;
     report.variants[run.variant] = (report.variants[run.variant] ?? 0) + 1;
     report.planted[`${run.variant}:${run.planted}`] = (report.planted[`${run.variant}:${run.planted}`] ?? 0) + 1;
     plantedSeen.add(`${run.crisis}:${run.planted}`);
-    for (const p of checkRun(run)) report.problems.push({ ...p, seed });
+    for (const p of [...checkRun(run), ...checkSourceRun(seed, run)]) report.problems.push({ ...p, seed });
     if (JSON.stringify(run) !== JSON.stringify(seedCrisis(seed, run.human.actor, override)))
       report.problems.push({ rule: 'deterministic', detail: 'same seed, different run', seed });
   };

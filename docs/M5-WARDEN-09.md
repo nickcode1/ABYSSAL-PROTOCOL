@@ -77,6 +77,8 @@ These reuse `GameState.advanceStage` for hub decline and the `Endgame` event-sta
 ### 3.6 Planted clue
 The hostile actor (or WARDEN, if there is none) plants one false positive for an evidence type not in the variant. Close inspection reveals it as planted: a timestamp in the wrong format, residue that is too fresh, or a thermal source with no power feed. The journal lets the player mark evidence **confirmed / ruled out / suspect planted**.
 
+**Built (step 4):** sources live in `crisis/sources.ts` (28 of them, 4–5 per type) and are seeded by `seedSources`; `story/Evidence.ts` makes each a scannable in its mode (E1 is a BIO sweep on the person). A first reading is positive or a clean negative; holding the scan on a positive source for a further 2.6 s inspects it closely, and a planted source shows its tell. State is run flags: `evf:` found, `evc:` clean, `evd:` inspected and holds up, `evp:` exposed as planted. With `?debug`, nearby sources show `E3·LIVE` style tags and the dossier lists every positive source.
+
 ### 3.7 Countermeasure and finale
 - **Spike components (3)**: cipher seed (Comms, from Sparks or the black box), signal coupler (dock pump console, from Bram), power cell (East core). They're fabricated at a **fabricator bench** that replaces the welder rack in closet M-1 once the welder is taken.
 - **Diagnosis lock**: in the journal, the player commits to a variant; this sets the spike's cipher. The game does not confirm it.
@@ -162,7 +164,7 @@ Each step leaves the game playable, and is verified by type-check, a quick play-
 | 1 | ✅ **Crisis framework**: types, seeding, `RunInfo` and save v2, debug `?crisis=` and seed readout in the debug dossier | M | — | Same seed gives the same crisis, variant and crew states after save/load. |
 | 2 | ✅ **Validation script** for evidence fairness (`npm run validate`) | S | 1 | Runs over 1000 seeds (natural + every variant forced) with no failures. |
 | 3 | ✅ **Scanner modes** plus `THERMAL_ENV` visuals and HUD chip | M | 1 | Each mode shows its tint; thermal scannables react only in thermal mode. |
-| 4 | **Evidence sources** for E1, E3–E7 in the existing wings, registered from the seeded variant | L | 1, 3 | With `?debug`, each source reports found/true/planted; manual pass in every wing. |
+| 4 | ✅ **Evidence sources** for E1, E3–E7 in the existing wings, registered from the seeded variant | L | 1, 3 | With `?debug`, each source reports found/true/planted; manual pass in every wing. |
 | 5 | **Evidence journal UI** with mark states and variant elimination | M | 4 | Marking evidence narrows the variant list correctly. |
 | 6 | ✅ **Scattered crew opening**: empty Atrium, Toby in M-1, Thorne on the bridge intercom, objective chain and dialogue | M | — | Prologue → Atrium flow reads cleanly; old Thorne/Toby beats no longer fire in the Atrium. |
 | 7 | **Interference field** (lamp, minimap, scanner) | S | 3 | Zone strength visibly scales effects; no frame cost spike. |

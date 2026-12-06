@@ -403,6 +403,7 @@ export class Game {
     this.story = new Story(this);
     this.schedules = new Schedules(this);
     this.research = new Research(this);
+    this.dossier.debugExtra = () => this.story.evidence.debugReadout();
     this.dossier.setDatabank({ has: (id) => this.databank.has(id), fresh: (id) => this.databank.fresh.has(id), fragments: (e) => this.research.fragments(e) });
     this.schedules.refresh();
     this.wireState();
@@ -1257,7 +1258,8 @@ export class Game {
       if ((this.scanTagUntil.get(npc.id) ?? 0) > this.t) {
         const hr = this.heartRate(npc.id);
         const stress = hr > 115 ? 'HIGH' : hr > 100 ? 'ELEVATED' : 'MODERATE';
-        hud.label(`scan-${npc.id}`, v.copy(npc.position).setY(0.2), `<b>${esc(CREW[npc.id].short.toUpperCase())}</b> · HR <span class="hi">${hr}</span> BPM<br/>STRESS ${stress} · O₂ SAT 96%`, 'scan', cam);
+        const bio = this.story.evidence.bioReading(npc.id);
+        hud.label(`scan-${npc.id}`, v.copy(npc.position).setY(0.2), `<b>${esc(CREW[npc.id].short.toUpperCase())}</b> · HR <span class="hi">${hr}</span> BPM<br/>STRESS ${stress} · ${bio ? `<span class="hi">${bio}</span>` : 'O₂ SAT 96%'}`, 'scan', cam);
       }
     }
     if (this.toolIndex === TOOL_TETHER && this.mode === 'play' && !this.tether.busy) {
@@ -1271,6 +1273,7 @@ export class Game {
     if (c.reveal > 0.5 && !this.state.has('conduit_welded')) hud.label('conduit', v.copy(c.cutPos).setY(2.2), '⚠ CONDUIT E-2 · <span class="hi">SEVERED</span>', 'scan', cam);
     this.story.prologue.labels((id, pos, html, cls) => hud.label(id, v.copy(pos), html, cls, cam));
     if (this.mode === 'play') this.research.labels((id, pos, html, cls) => hud.label(id, v.copy(pos), html, cls, cam));
+    if (this.mode === 'play' && this.state.debug) this.story.evidence.debugLabels((id, pos, html, cls) => hud.label(id, v.copy(pos), html, cls, cam));
 
     // Welder: gauge on the active target, small markers on nearby weld points.
     if (this.toolIndex === TOOL_WELDER && this.mode === 'play') {

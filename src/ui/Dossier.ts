@@ -34,6 +34,8 @@ export class Dossier {
   private page: 'field' | 'databank' = 'field';
   /** Research Databank source (set once the research system exists). */
   private db: DatabankSource | null = null;
+  /** Extra debug lines (evidence sources), supplied by the game. */
+  debugExtra: () => string = () => '';
 
   constructor(
     private state: GameState,
@@ -151,6 +153,7 @@ export class Dossier {
         `night: coached=${n.coached} tobyWith=${n.tobyWith} framed=${n.framed} glimpser=${n.glimpser}\n` +
         `crisis: ${s.crisis.crisis}/${s.crisis.variant}   planted: ${s.crisis.planted}   motive: ${s.crisis.human.motive}   planter: ${s.crisis.human.planter}\n` +
         `crew states: ${Object.entries(s.crisis.human.states).map(([k, v]) => `${k}=${v}`).join('  ')}   rejoin: thorne=${s.crisis.human.rejoin.thorne} toby=${s.crisis.human.rejoin.toby}\n` +
+        `evidence: ${this.debugExtra()}\n` +
         `where: ${CREW_ORDER.map((id) => `${id}=${this.whereIs(id) ?? '?'}`).join('  ')}\n` +
         `flags: ${[...s.flags].join(', ')}\n` +
         `chronicle entries: ${ch.entries.length}`;
