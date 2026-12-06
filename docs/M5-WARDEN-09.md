@@ -74,6 +74,8 @@ Each crew member is seeded with a state: **truthful**, **mistaken** (believed a 
 4. **Variant peak** (table above) → when the spike is complete and before it is run.
 These reuse `GameState.advanceStage` for hub decline and the `Endgame` event-staging pattern.
 
+**Built (step 8, `story/Warden.ts`):** beats 1–3 as above (beat 4 belongs to the finale, step 10). Each is a run flag (`warden_beat1`, `warden_beat2`, `warden_beat3:<wing>`) and `applyWorld` rebuilds its effect after a load. Beat 2 also moves the respawn checkpoint inside the North Wing, so a suit breach can never leave you outside the sealed door. Beat 3 fires on the flag `spike_parts_2`, which the fabricator (step 9) sets; its blackout and field last until `warden_down`. WARDEN speaks through a `warden` toast and a synthetic PA voice; its lines never hint at the variant.
+
 ### 3.6 Planted clue
 The hostile actor (or WARDEN, if there is none) plants one false positive for an evidence type not in the variant. Close inspection reveals it as planted: a timestamp in the wrong format, residue that is too fresh, or a thermal source with no power feed. The journal lets the player mark evidence **confirmed / ruled out / suspect planted**.
 
@@ -168,7 +170,7 @@ Each step leaves the game playable, and is verified by type-check, a quick play-
 | 5 | ✅ **Evidence journal UI** with mark states and variant elimination | M | 4 | Marking evidence narrows the variant list correctly. |
 | 6 | ✅ **Scattered crew opening**: empty Atrium, Toby in M-1, Thorne on the bridge intercom, objective chain and dialogue | M | — | Prologue → Atrium flow reads cleanly; old Thorne/Toby beats no longer fire in the Atrium. |
 | 7 | ✅ **Interference field** (lamp, minimap, scanner) | S | 3 | Zone strength visibly scales effects; no frame cost spike. |
-| 8 | **WARDEN escalation beats** 1–3 and PA voice | M | 4, 7 | Each beat fires once, from its trigger, and survives save/load. |
+| 8 | ✅ **WARDEN escalation beats** 1–3 and PA voice | M | 4, 7 | Each beat fires once, from its trigger, and survives save/load. |
 | 9 | **Fabricator and spike components** | M | 4 | Components only from their sources; spike configured from the diagnosis lock. |
 | 10 | **Command Bridge finale**: access via Thorne, spike run, success and failure, variant peaks | L | 6, 8, 9 | All three variants × right/wrong diagnosis play out; retry works once. |
 | 11 | **Endings** with crisis outcome | S | 10 | Composed endings mention the crisis result and WARDEN's fate. |

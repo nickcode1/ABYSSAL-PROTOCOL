@@ -8,6 +8,7 @@ import type { TermLine, TermMenu } from '../ui/Terminal';
 import type { Level } from '../world/Level';
 import { Endgame } from './Endgame';
 import { Evidence } from './Evidence';
+import { Warden } from './Warden';
 import { NorthWing } from './NorthWing';
 import { Prologue } from './Prologue';
 import { SouthWing } from './SouthWing';
@@ -28,6 +29,7 @@ export class Story {
   readonly endgame: Endgame;
   readonly prologue: Prologue;
   readonly evidence: Evidence;
+  readonly warden: Warden;
 
   constructor(private g: Game) {
     this.atrium = g.station.level('atrium');
@@ -41,6 +43,7 @@ export class Story {
     this.endgame = new Endgame(g);
     this.prologue = new Prologue(g);
     this.evidence = new Evidence(g);
+    this.warden = new Warden(g);
     g.state.bus.on('flag', (f) => {
       if (f === 'code_beta') {
         g.audio.itemGet();
@@ -159,6 +162,7 @@ export class Story {
     this.north.applyWorld(instant);
     this.endgame.applyWorld(instant);
     this.prologue.applyWorld(instant);
+    this.warden.applyWorld(instant);
   }
 
   /** Whether a crew member can be spoken to face-to-face right now (others answer intercoms). */
@@ -187,6 +191,7 @@ export class Story {
     this.endgame.update(dt);
     this.prologue.update(dt);
     this.evidence.update(dt);
+    this.warden.update();
     const g = this.g;
     this.updateScattered();
     const sato = g.npc('sato');

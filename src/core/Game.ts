@@ -197,7 +197,8 @@ export class Game {
   private lastDenyToast = -10;
   private sparkTimers: number[];
   private timers: { at: number; fn: () => void }[] = [];
-  private currentChunk: Level | null = null;
+  /** The wing the diver is in right now. */
+  currentChunk: Level | null = null;
   private o2AlarmTimer = 0;
   private forcedHint: { html: string; until: number } | null = null;
   private hintState = { moved: false, scanned: false, dashed: false, playTime: 0 };
@@ -406,7 +407,7 @@ export class Game {
     this.story = new Story(this);
     this.schedules = new Schedules(this);
     this.research = new Research(this);
-    this.dossier.debugExtra = () => this.story.evidence.debugReadout();
+    this.dossier.debugExtra = () => `${this.story.evidence.debugReadout()}\nwarden: ${this.story.warden.debugReadout()}`;
     this.dossier.onMark = (e, mark) => {
       this.audio.beep(mark === 'none' ? 420 : mark === 'confirmed' ? 880 : mark === 'ruled_out' ? 520 : 660, 0.05, 0.05, 'square');
       if (mark !== 'none') this.state.chronicle.record('journal', `Marked ${e} ${mark}`, { diligence: 1 }, { once: `mark_${e}` });
@@ -465,6 +466,9 @@ export class Game {
           this.player.position.copy(this.checkpoint);
         }
       }
+      // ?fire=a,b sets flags *with* their flag events (unlike ?flags), so story reactions run: e.g. fire=spike_parts_2.
+      const fire = params.get('fire');
+      if (fire) this.after(0.3, () => fire.split(',').forEach((f) => this.state.setFlag(f.trim())));
       // ?interfere=0.8 drops an interference zone of that strength (radius 14) where the diver starts.
       const inf = Number(params.get('interfere') ?? 0);
       if (inf > 0) this.interference.add({ id: 'debug', pos: this.player.position.clone(), radius: 14, strength: Math.min(1, inf) });
@@ -1023,7 +1027,7 @@ export class Game {
   /** Each wing has its own ambient: dark North until the breakers go in, a teal gloom outside. */
   private updateAmbient(dt: number): void {
     const l = this.currentChunk;
-    const key = !l ? 'station' : l.theme === 'security' ? (l.powered ? 'securityLit' : 'security') : l.theme;
+    const key = !l ? 'station' : l.blackedOut ? 'security' : l.theme === 'security' ? (l.powered ? 'securityLit' : 'security') : l.theme;
     const a = AMBIENT[key] ?? AMBIENT.station;
     const k = 1 - Math.exp(-dt * 2.5);
     this.hemi.intensity += (a.i - this.hemi.intensity) * k;
@@ -1301,6 +1305,7 @@ export class Game {
     this.story.prologue.labels((id, pos, html, cls) => hud.label(id, v.copy(pos), html, cls, cam));
     if (this.mode === 'play') this.research.labels((id, pos, html, cls) => hud.label(id, v.copy(pos), html, cls, cam));
     if (this.mode === 'play' && this.state.debug) this.story.evidence.debugLabels((id, pos, html, cls) => hud.label(id, v.copy(pos), html, cls, cam));
+    if (this.mode === 'play' && this.state.debug) hud.label('warden-dbg', v.copy(this.player.position).setY(3.4), `<span>WARDEN ${esc(this.story.warden.debugReadout())}</span>`, 'research', cam);
 
     // Welder: gauge on the active target, small markers on nearby weld points.
     if (this.toolIndex === TOOL_WELDER && this.mode === 'play') {

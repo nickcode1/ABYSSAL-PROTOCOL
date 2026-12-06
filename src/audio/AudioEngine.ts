@@ -236,6 +236,32 @@ export class AudioEngine {
     o.stop(t + dur + 0.05);
   }
 
+  /** WARDEN-09 on the PA: a two-note chime, then a low, even burble of syllables, band-passed like a speaker horn. */
+  wardenVoice(syllables = 9): void {
+    if (!this.ctx) return;
+    const ctx = this.ctx;
+    const t0 = ctx.currentTime;
+    this.beep(660, 0.12, 0.06, 'triangle');
+    setTimeout(() => this.beep(495, 0.18, 0.06, 'triangle'), 150);
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 900;
+    bp.Q.value = 1.6;
+    bp.connect(this.sfx);
+    for (let i = 0; i < syllables; i++) {
+      const t = t0 + 0.45 + i * 0.13;
+      const o = ctx.createOscillator();
+      o.type = 'sawtooth';
+      // Flat delivery: almost no pitch movement, which is what makes it wrong.
+      o.frequency.setValueAtTime(104 + (i % 3) * 3, t);
+      const g = ctx.createGain();
+      this.env(g, t, 0.01, 0.05, 0.09);
+      o.connect(g).connect(bp);
+      o.start(t);
+      o.stop(t + 0.14);
+    }
+  }
+
   /** Per-character dialogue blip; pitch identifies the speaker. */
   blip(pitch: number): void {
     this.beep(pitch * (0.95 + Math.random() * 0.1), 0.035, 0.05, 'triangle');

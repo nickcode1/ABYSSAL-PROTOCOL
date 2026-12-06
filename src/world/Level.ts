@@ -197,6 +197,9 @@ export class Level {
   private emergency: LightSource[] = [];
   private lampMats: { mat: THREE.MeshBasicMaterial; on: THREE.Color }[] = [];
   powered = true;
+  /** Lights cut by WARDEN-09 (escalation beat 3). */
+  blackedOut = false;
+  private blackoutSaved: number[] = [];
   /** Raised by the station-stage system: more flicker, faster alarms. */
   stageIntensity = 1;
   private openCells = new Set<string>();
@@ -337,6 +340,28 @@ export class Level {
     d.target = 1;
     if (instant) d.open = 1;
     this.openCells.add(`${d.local[0]},${d.local[1]}`);
+  }
+
+  /** Slam a door shut (WARDEN-09 sealing a bulkhead). It blocks at once; the panel slides closed. */
+  closeDoor(ch: string, instant = false): void {
+    const d = this.doors.find((x) => x.ch === ch);
+    if (!d) return;
+    d.powered = false;
+    d.target = 0;
+    if (instant) {
+      d.open = 0;
+      d.panel.position.x = d.panelBase.x;
+    }
+    this.openCells.delete(`${d.local[0]},${d.local[1]}`);
+  }
+
+  /** WARDEN-09 cuts a wing's lights: every lamp drops to a sliver (on) or comes back (off). */
+  setBlackout(on: boolean): void {
+    if (on === this.blackedOut) return;
+    this.blackedOut = on;
+    if (on) this.blackoutSaved = this.lightSources.map((l) => l.intensity);
+    this.lightSources.forEach((l, i) => (l.intensity = on ? l.intensity * 0.12 : (this.blackoutSaved[i] ?? l.intensity)));
+    for (const m of this.lampMats) m.mat.color.copy(on ? new THREE.Color(0x1a0f08) : m.on);
   }
 
   /** Bridge segments slide out one by one (stepped), opening each cell as it lands. */
@@ -1227,7 +1252,7 @@ export class Level {
       if (d.open === d.target) continue;
       if (st === (d as DoorRef & { _st?: number })._st) continue;
       (d as DoorRef & { _st?: number })._st = st;
-      d.open = Math.min(d.target, d.open + 1 / 6);
+      d.open = d.open < d.target ? Math.min(d.target, d.open + 1 / 6) : Math.max(d.target, d.open - 1 / 6);
       d.panel.position.x = d.panelBase.x + d.open * CELL * 0.78;
     }
     for (const d of this.doors) if (d.open >= 1) d.panel.position.x = d.panelBase.x + CELL * 0.78;

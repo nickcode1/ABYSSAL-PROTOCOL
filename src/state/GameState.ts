@@ -13,7 +13,7 @@ export interface Note {
   t: number;
 }
 
-export type ToastKind = 'info' | 'warn' | 'alert' | 'success';
+export type ToastKind = 'info' | 'warn' | 'alert' | 'success' | 'warden';
 
 export interface GameEvents {
   toast: { text: string; kind: ToastKind };

@@ -2263,3 +2263,16 @@ kbd {
   40% { opacity: 0.8; transform: translateX(calc(var(--px) * -1)); }
   80% { opacity: 0.3; }
 }
+
+/* ---- WARDEN-09 on the PA: cold, flat, red-edged ---- */
+.toast.warden {
+  border-color: var(--red) !important;
+  border-left-width: calc(var(--px) * 3) !important;
+  background: #120708;
+  color: #f0c9c2;
+  letter-spacing: 0.04em;
+}
+.toast.warden::before {
+  content: 'WARDEN-09 // PA  ';
+  color: var(--red);
+}

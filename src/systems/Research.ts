@@ -195,8 +195,7 @@ export class Research {
     const s = this.s;
     s.setFlag(`warden_probe:${t.id}`);
     if (s.setFlag('warden_noticed')) {
-      this.g.audio.beep(220, 0.3, 0.07, 'sawtooth');
-      this.g.after(1.0, () => s.toast('PA, flat and close: "Diagnostic access logged. Please step away from the hardware, contractor."', 'alert'));
+      this.g.story.warden.say('Diagnostic access logged. Please step away from the hardware, contractor.', 1.0);
     }
   }
 
