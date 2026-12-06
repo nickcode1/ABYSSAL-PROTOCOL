@@ -18,7 +18,8 @@ npm run preview    # serve the production build
 | Param | Effect |
 |---|---|
 | `?seed=123` | Fixed run seed. Same saboteur and same world variation every time. |
-| `?debug` | Shows the hidden run state (saboteur, playstyle traits, trust) in the dossier and exposes `window.__game`. |
+| `?debug` | Shows the hidden run state (saboteur, crisis, variant, crew states, playstyle traits, trust) in the dossier and exposes `window.__game`. |
+| `?debug&crisis=warden:mimic` | Debug only: forces the crisis and/or variant (`warden`, `warden:scuttle`, `lockdown`, `mimic`). |
 | `?autostart` | Skips the title screen and intro (a new run still starts in the Docking Bay 04 prologue). |
 | `?skipprologue` | Starts in the Central Atrium with the scanner, as before the prologue existed. |
 | `?debug&at=prologue:14,4` | Debug only: puts the diver on a local cell of a chunk (`atrium`, `east`, `west`, `trench`, `south`, `north`, `prologue`). |

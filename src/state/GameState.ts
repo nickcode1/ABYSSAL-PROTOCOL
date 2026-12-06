@@ -3,6 +3,8 @@ import { hashString, mulberry32, pick, type Rng } from '../core/rng';
 import { CREW, SUSPECT_POOL, type CrewId } from '../data/crew';
 import { Chronicle, type ChronicleData } from './Chronicle';
 import { runSecrets, type RunSecrets } from '../data/truth';
+import { parseCrisisOverride, seedCrisis, type CrisisOverride } from '../crisis/seed';
+import type { CrisisRun } from '../crisis/types';
 
 export interface Note {
   id: string;
@@ -30,12 +32,18 @@ export const STAGES = ['HOLDING', 'STRAINED', 'BUCKLING', 'FAILING', 'COLLAPSE I
 
 export interface RunInfo {
   seed: number;
+  /** The human hostile actor: the person whose agenda set the disaster off. */
   saboteur: CrewId;
+  /** Debug override of the crisis (`?crisis=`), kept so a save reproduces the same run. */
+  crisisOverride?: CrisisOverride | null;
 }
+
+/** Save format version. Older saves can't be continued (see Save.ts). */
+export const SAVE_VERSION = 2;
 
 /** Everything needed to resume a run. World state is rebuilt from flags. */
 export interface SaveData {
-  v: 1;
+  v: typeof SAVE_VERSION;
   run: RunInfo;
   flags: string[];
   notes: Note[];
@@ -55,6 +63,8 @@ export class GameState {
   readonly knownCrew = new Set<CrewId>();
   run: RunInfo;
   secrets: RunSecrets;
+  /** The run's crisis layer (crisis, variant, planted clue, human layer). Derived from the seed. */
+  crisis: CrisisRun;
   readonly rng: Rng;
   readonly chronicle: Chronicle;
   readonly debug: boolean;
@@ -67,15 +77,17 @@ export class GameState {
     const seedParam = params.get('seed');
     const seed = seedParam ? (/^\d+$/.test(seedParam) ? Number(seedParam) : hashString(seedParam)) : (Math.random() * 2 ** 32) >>> 0;
     this.rng = mulberry32(seed);
-    this.run = { seed, saboteur: pick(this.rng, SUSPECT_POOL) };
-    this.secrets = runSecrets(seed);
     this.debug = params.has('debug');
+    const crisisOverride = this.debug ? parseCrisisOverride(params.get('crisis')) : null;
+    this.run = { seed, saboteur: pick(this.rng, SUSPECT_POOL), crisisOverride };
+    this.secrets = runSecrets(seed);
+    this.crisis = seedCrisis(seed, this.run.saboteur, crisisOverride);
     this.chronicle = new Chronicle(() => this.elapsed);
   }
 
   snapshot(checkpoint: [number, number]): SaveData {
     return {
-      v: 1,
+      v: SAVE_VERSION,
       run: { ...this.run },
       flags: [...this.flags],
       notes: [...this.notes],
@@ -92,6 +104,7 @@ export class GameState {
   restore(d: SaveData): void {
     this.run = { ...d.run };
     this.secrets = runSecrets(d.run.seed);
+    this.crisis = seedCrisis(d.run.seed, d.run.saboteur, d.run.crisisOverride ?? null);
     this.flags.clear();
     d.flags.forEach((f) => this.flags.add(f));
     this.notes.splice(0, this.notes.length, ...d.notes);

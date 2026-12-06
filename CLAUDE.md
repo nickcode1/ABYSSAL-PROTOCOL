@@ -13,7 +13,7 @@ Guidance for AI coding agents working in this repo.
 
 ## Testing URL parameters
 - `?seed=123` fixed run · `?autostart` skip the title · `?skipprologue` start in the Atrium
-- With `?debug`: `&at=chunk:c,r` place the diver, `&flags=a,b` set story flags, `&warp=3` simulate N seconds before the first frame (settled lights for screenshots)
+- With `?debug`: `&at=chunk:c,r` place the diver, `&flags=a,b` set story flags, `&warp=3` simulate N seconds before the first frame (settled lights for screenshots), `&crisis=warden:mimic` force the crisis/variant
 
 ## Conventions
 - World state is **derived from story flags** (`applyWorld`), so a save rebuilds the station exactly. New story state goes through flags.

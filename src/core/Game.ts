@@ -7,7 +7,7 @@ import { Player } from '../entities/Player';
 import { CameraRig } from '../render/CameraRig';
 import { Renderer } from '../render/Renderer';
 import { GameState, STAGES } from '../state/GameState';
-import { clearSave, readSave, writeSave } from '../state/Save';
+import { clearSave, hasLegacySave, readSave, writeSave } from '../state/Save';
 import { loadSettings, RESOLUTIONS, saveSettings } from '../state/Settings';
 import { Schedules } from '../story/Schedules';
 import { Story } from '../story/Story';
@@ -366,6 +366,7 @@ export class Game {
     );
     this.applySettings();
     this.menus.setContinue(!!readSave());
+    this.menus.setLegacyNotice(hasLegacySave());
 
     this.minimap = new Minimap(this.station);
     this.story = new Story(this);

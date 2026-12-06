@@ -72,6 +72,11 @@ export class Menus {
     dive.classList.toggle('primary', !available);
   }
 
+  /** A save from an older version exists: say why CONTINUE is missing. */
+  setLegacyNotice(on: boolean): void {
+    if (on) $('seed-label').textContent += ' · A save from an older version was found and cannot be continued.';
+  }
+
   hideTitle(): void {
     this.title.classList.add('hidden');
   }
