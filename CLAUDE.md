@@ -14,7 +14,7 @@ Guidance for AI coding agents working in this repo.
 
 ## Testing URL parameters
 - `?seed=123` fixed run · `?autostart` skip the title · `?skipprologue` start in the Atrium
-- With `?debug`: `&at=chunk:c,r` place the diver, `&flags=a,b` set story flags, `&warp=3` simulate N seconds before the first frame (settled lights for screenshots), `&crisis=warden:mimic` force the crisis/variant, `&rejoin=thorne,toby` force who rejoins the Atrium, `&talk=<crew>` open a dialogue remotely, `&scanmode=thm&scanhold` scanner mode + sweep, `&dossier=databank` open the dossier. Flags set via `&flags` do not fire flag events or mark crew met; the dossier debug block prints every crew member's wing. Headless shots taken too early can catch a fade mid-transition (whole page dim): raise the virtual-time budget
+- With `?debug`: `&at=chunk:c,r` place the diver, `&flags=a,b` set story flags, `&warp=3` simulate N seconds before the first frame (settled lights for screenshots), `&crisis=warden:mimic` force the crisis/variant, `&rejoin=thorne,toby` force who rejoins the Atrium, `&talk=<crew>` open a dialogue remotely, `&scanmode=thm&scanhold` scanner mode + sweep, `&dossier=databank` open the dossier. Flags set via `&flags` do not fire flag events or mark crew met; the dossier debug block prints every crew member's wing. Headless shots sometimes come out with the whole page dimmed; the cause is unconfirmed (no overlay is active in the DOM) and it does not show in real play, so retake the shot
 
 ## Conventions
 - World state is **derived from story flags** (`applyWorld`), so a save rebuilds the station exactly. New story state goes through flags.
