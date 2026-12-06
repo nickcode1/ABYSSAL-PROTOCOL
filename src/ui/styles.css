@@ -1971,3 +1971,177 @@ kbd {
 .wl.thermal .cold {
   color: var(--teal);
 }
+
+/* ---- Dossier on the dark slate panel: light text, tabbed pages ---- */
+.dossier-inner {
+  color: var(--ink);
+}
+.dossier-head {
+  border-bottom: var(--px) solid var(--border);
+  align-items: center;
+}
+.dossier-head > span {
+  color: var(--dim);
+  font-size: calc(var(--px) * 8);
+}
+.dossier-tabs {
+  display: flex;
+  gap: calc(var(--px) * 3);
+  margin-bottom: calc(var(--px) * 2);
+}
+.dtab {
+  font: calc(var(--px) * 8) / 1 var(--pixel);
+  color: var(--dim);
+  background: transparent;
+  border: var(--px) solid transparent;
+  padding: calc(var(--px) * 3) calc(var(--px) * 5);
+  cursor: pointer;
+}
+.dtab.on {
+  color: var(--amber-hi);
+  border-color: var(--border);
+  background: var(--panel);
+}
+#dossier-databank {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: calc(var(--px) * 4) calc(var(--px) * 8);
+}
+#dossier-databank.hidden {
+  display: none !important;
+}
+#dossier-databank h3 {
+  font-size: calc(var(--px) * 8);
+  color: var(--amber);
+  margin: calc(var(--px) * 2) 0;
+}
+.db-tally {
+  color: var(--dim);
+}
+.db-entry {
+  border-left: var(--px) solid var(--border);
+  padding: var(--px) 0 var(--px) calc(var(--px) * 4);
+  margin-bottom: calc(var(--px) * 3);
+  font-size: calc(var(--px) * 8);
+  line-height: 1.1;
+}
+.db-entry b {
+  color: var(--ink);
+  font-weight: normal;
+}
+.db-entry p {
+  margin: var(--px) 0 0;
+  color: #b8c2bd;
+}
+.db-entry .db-note {
+  color: var(--amber-hi);
+}
+.db-entry.unknown b {
+  color: var(--dim);
+}
+.db-entry.new {
+  border-left-color: var(--amber);
+}
+.db-new {
+  font: calc(var(--px) * 8) / 1 var(--pixel);
+  color: var(--void);
+  background: var(--amber);
+  padding: 0 var(--px);
+}
+
+/* ---- Research scan tag (◇ UNKNOWN / ✓ known) ---- */
+.wl.research {
+  font-size: calc(var(--px) * 9);
+  line-height: 1;
+  color: var(--teal);
+  background: var(--panel);
+  border: var(--px) solid var(--teal-lo);
+  padding: var(--px) calc(var(--px) * 3) calc(var(--px) * 2);
+  display: grid;
+  gap: var(--px);
+}
+.wl.research .mk {
+  color: var(--amber-hi);
+}
+.wl.research .hi {
+  color: #d07a45;
+}
+.wl.research.done {
+  color: var(--dim);
+  border-color: var(--border);
+}
+.wl.research .prog {
+  width: calc(var(--px) * 40);
+  height: calc(var(--px) * 2);
+  background: var(--deep);
+}
+.wl.research .prog i {
+  display: block;
+  height: 100%;
+  background: var(--teal);
+}
+
+/* ---- Field dossier on dark slate (crew cards, statements, clue notes) ---- */
+.dossier-cols h3 {
+  font: calc(var(--px) * 8) / 1 var(--pixel);
+  color: var(--amber);
+  margin: calc(var(--px) * 2) 0 calc(var(--px) * 3);
+}
+.crew-card,
+.stmt {
+  background: rgba(23, 38, 46, 0.6);
+  border: var(--px) solid var(--border);
+  color: var(--ink);
+  font-size: calc(var(--px) * 8);
+}
+.crew-card .chip,
+.stmt .chip {
+  border: var(--px) solid var(--border);
+  background-color: var(--deep);
+  color: var(--dim);
+}
+.crew-card .where,
+.stmt .why,
+.stmt.empty,
+.empty {
+  color: var(--dim);
+}
+.crew-card b {
+  font-size: calc(var(--px) * 9);
+  font-weight: normal;
+}
+.crew-card.unknown {
+  opacity: 0.75;
+}
+.rapport.warm {
+  color: var(--green);
+}
+.rapport.cold {
+  color: #c0503f;
+}
+.stmt .tag {
+  font: calc(var(--px) * 8) / 1 var(--term);
+  border: var(--px) solid var(--border);
+  color: var(--void);
+}
+.stmt .tag.corroborated {
+  background: var(--green);
+}
+.stmt .tag.contradicted {
+  background: #c0503f;
+}
+.stmt .tag.unconfirmed {
+  background: var(--steel);
+  color: var(--ink);
+}
+.note {
+  background: rgba(23, 38, 46, 0.6);
+  color: var(--ink);
+  border: var(--px) solid var(--border);
+  box-shadow: none;
+  font-size: calc(var(--px) * 8);
+}
+.note b,
+.note h4 {
+  color: var(--amber-hi);
+}

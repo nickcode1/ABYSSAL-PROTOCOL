@@ -21,6 +21,8 @@ import { SWEET_MAX, SWEET_MIN, Welder } from '../systems/Welder';
 import { DialogueUI } from '../ui/DialogueUI';
 import { Dossier } from '../ui/Dossier';
 import { Hud, type ToolSlot } from '../ui/Hud';
+import { Databank } from '../state/Databank';
+import { Research } from '../systems/Research';
 import type { ScanMode } from '../crisis/types';
 import { Keypad } from '../ui/Keypad';
 import { Menus } from '../ui/Menus';
@@ -149,6 +151,9 @@ export class Game {
   ];
 
   readonly hud = new Hud();
+  /** Persistent research Databank (survives NEW DIVE). */
+  readonly databank = new Databank();
+  readonly research: Research;
   readonly minimap: Minimap;
   readonly dialogue: DialogueUI;
   readonly terminal: Terminal;
@@ -394,6 +399,8 @@ export class Game {
     this.minimap = new Minimap(this.station);
     this.story = new Story(this);
     this.schedules = new Schedules(this);
+    this.research = new Research(this);
+    this.dossier.setDatabank({ has: (id) => this.databank.has(id), fresh: (id) => this.databank.fresh.has(id), fragments: (e) => this.research.fragments(e) });
     this.schedules.refresh();
     this.wireState();
     this.registerThermal();
@@ -425,6 +432,7 @@ export class Game {
         this.hud.setTools(this.tools, this.toolIndex);
         this.story.refreshObjective();
       }
+      if (params.get('dossier') === 'databank' || params.get('dossier') === 'field') this.after(0.1, () => { this.openModal('dossier'); this.dossier.show(params.get('dossier') as 'field' | 'databank'); });
       const sm = SCAN_MODES.find((m) => m.tag === params.get('scanmode')?.toUpperCase());
       if (sm) this.scanMode = sm.id;
       this.debugScanHold = params.has('scanhold');
@@ -823,6 +831,8 @@ export class Game {
     } else if (modeAtStart === 'paused') {
       if (input.wasPressed('Escape')) this.setPaused(false);
     } else if (modeAtStart === 'dossier') {
+      if (input.wasPressed('Digit1')) this.dossier.setPage('field');
+      if (input.wasPressed('Digit2')) this.dossier.setPage('databank');
       if (input.wasPressed('Tab', 'KeyM', 'Escape')) {
         this.dossier.hide();
         this.closeModal();
@@ -882,6 +892,7 @@ export class Game {
     }
     this.flashlight.update(dt, t, this.player.position, this.player.aimDir, aim, scanning);
     this.updateScan(dt, scanning);
+    this.research.update(dt, aim);
     const los = (a: THREE.Vector3, b: THREE.Vector3) => this.station.lineOfSight(a, b);
     const hand = this.player.position.clone().addScaledVector(this.player.aimDir, 0.5).setY(1.1);
     this.tether.update(dt, controlling && this.toolIndex === TOOL_TETHER && input.mousePressed(0), hand, this.player.aimDir, los);
@@ -1249,6 +1260,7 @@ export class Game {
     const c = this.station.level('atrium').conduit!;
     if (c.reveal > 0.5 && !this.state.has('conduit_welded')) hud.label('conduit', v.copy(c.cutPos).setY(2.2), '⚠ CONDUIT E-2 · <span class="hi">SEVERED</span>', 'scan', cam);
     this.story.prologue.labels((id, pos, html, cls) => hud.label(id, v.copy(pos), html, cls, cam));
+    if (this.mode === 'play') this.research.labels((id, pos, html, cls) => hud.label(id, v.copy(pos), html, cls, cam));
 
     // Welder: gauge on the active target, small markers on nearby weld points.
     if (this.toolIndex === TOOL_WELDER && this.mode === 'play') {

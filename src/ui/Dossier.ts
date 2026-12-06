@@ -5,6 +5,15 @@ import type { GameState } from '../state/GameState';
 import { TRAITS } from '../state/Chronicle';
 import { $, esc } from './dom';
 import { portrait } from './portraits';
+import { CATEGORY_NAME, DATABANK, type DatabankCategory, type DatabankEntry } from '../data/databank';
+
+/** What the Databank page needs to know (implemented by the research system + persistent store). */
+export interface DatabankSource {
+  has(id: string): boolean;
+  /** Completed during this run (gets a NEW tag). */
+  fresh(id: string): boolean;
+  fragments(entry: DatabankEntry): number;
+}
 
 const MAP = `            ┌──[ N ]──┐  SONAR & COMMS
             │         │
@@ -20,6 +29,11 @@ export class Dossier {
   private map = $('dossier-map');
   private debug = $('dossier-debug');
   private statements = $('dossier-statements');
+  private field = $('dossier-field');
+  private databankEl = $('dossier-databank');
+  private page: 'field' | 'databank' = 'field';
+  /** Research Databank source (set once the research system exists). */
+  private db: DatabankSource | null = null;
 
   constructor(
     private state: GameState,
@@ -27,15 +41,55 @@ export class Dossier {
     private whereIs: (id: CrewId) => string | null = () => null,
   ) {
     this.root.addEventListener('mousedown', (e) => e.stopPropagation());
+    for (const b of this.root.querySelectorAll<HTMLButtonElement>('.dtab')) b.addEventListener('click', () => this.setPage(b.dataset.page as 'field' | 'databank'));
+  }
+
+  setDatabank(src: DatabankSource): void {
+    this.db = src;
   }
 
   get open(): boolean {
     return !this.root.classList.contains('hidden');
   }
 
-  show(): void {
+  show(page?: 'field' | 'databank'): void {
+    if (page) this.page = page;
     this.render();
+    this.setPage(this.page);
     this.root.classList.remove('hidden');
+  }
+
+  /** Switch between the field dossier and the research Databank (1 / 2 or the tabs). */
+  setPage(page: 'field' | 'databank'): void {
+    this.page = page;
+    this.field.classList.toggle('hidden', page !== 'field');
+    this.databankEl.classList.toggle('hidden', page !== 'databank');
+    for (const b of this.root.querySelectorAll<HTMLButtonElement>('.dtab')) b.classList.toggle('on', b.dataset.page === page);
+    if (page === 'databank') this.renderDatabank();
+  }
+
+  private renderDatabank(): void {
+    const db = this.db;
+    if (!db) return;
+    const total = DATABANK.length;
+    const known = DATABANK.filter((e) => db.has(e.id)).length;
+    $('db-count').textContent = `${known}/${total}`;
+    this.databankEl.innerHTML = (Object.keys(CATEGORY_NAME) as DatabankCategory[])
+      .map((cat) => {
+        const entries = DATABANK.filter((e) => e.category === cat);
+        const rows = entries
+          .map((e) => {
+            if (db.has(e.id))
+              return `<div class="db-entry${db.fresh(e.id) ? ' new' : ''}"><b>${esc(e.title)}</b>${db.fresh(e.id) ? ' <span class="db-new">NEW</span>' : ''}<p>${esc(e.text)}</p>${e.note ? `<p class="db-note">▸ ${esc(e.note)}</p>` : ''}</div>`;
+            const samples = e.samples ?? 1;
+            const n = samples > 1 ? db.fragments(e) : 0;
+            return `<div class="db-entry unknown"><b>${samples > 1 && n > 0 ? `${esc(e.title)} · fragment ${n}/${samples}` : '◇ UNCATALOGUED'}</b></div>`;
+          })
+          .join('');
+        const have = entries.filter((e) => db.has(e.id)).length;
+        return `<section><h3>${CATEGORY_NAME[cat]} <span class="db-tally">${have}/${entries.length}</span></h3>${rows}</section>`;
+      })
+      .join('');
   }
 
   hide(): void {

@@ -170,7 +170,7 @@ Each step leaves the game playable, and is verified by type-check, a quick play-
 | 9 | **Fabricator and spike components** | M | 4 | Components only from their sources; spike configured from the diagnosis lock. |
 | 10 | **Command Bridge finale**: access via Thorne, spike run, success and failure, variant peaks | L | 6, 8, 9 | All three variants × right/wrong diagnosis play out; retry works once. |
 | 11 | **Endings** with crisis outcome | S | 10 | Composed endings mention the crisis result and WARDEN's fate. |
-| 12 | **Research scanner and Databank**: targeted scans with reticle and progress ring, hazard exposure while scanning, WARDEN attention, ~20 entries, multi-sample core schematic, persistent store, dossier tab | M | 1, 3 | Databank survives NEW DIVE; entries unlock once; known entries show names on a new run; scanning next to a vent costs suit integrity. |
+| 12 | ✅ **Research scanner and Databank**: targeted scans with reticle and progress ring, hazard exposure while scanning, WARDEN attention, ~20 entries, multi-sample core schematic, persistent store, dossier tab | M | 1, 3 | Databank survives NEW DIVE; entries unlock once; known entries show names on a new run; scanning next to a vent costs suit integrity. |
 | 13 | **Polish pass**: WARDEN voice lines, terminal styling for WARDEN, audio stings, screenshots | M | all | Review screenshots and a full run per variant. |
 
 Suggested order: 1 → 2 → 3 → 12 (targeted scans are part of how evidence is found) → 6 → 4 → 5 → 7 → 8 → 9 → 10 → 11 → 13.

@@ -25,6 +25,7 @@ npm run preview    # serve the production build
 | `?debug&at=prologue:14,4` | Debug only: puts the diver on a local cell of a chunk (`atrium`, `east`, `west`, `trench`, `south`, `north`, `prologue`). |
 | `?debug&flags=pro_scanner,pro_breaker` | Debug only: sets story flags before play (the world is rebuilt from them). |
 | `?debug&warp=3` | Debug only: simulates N seconds before the first frame, so lights and ambience have settled (handy for screenshots). |
+| `?debug&dossier=databank` | Debug only: open the dossier on a page (`field` or `databank`) right after start. |
 | `?debug&scanmode=thm&scanhold` | Debug only: start in a scanner mode (`bio`, `sig`, `thm`) and keep the scanner sweeping without a mouse. |
 
 Saves are a single checkpoint slot in localStorage. **NEW DIVE** on the title screen wipes it.
@@ -35,7 +36,7 @@ Saves are a single checkpoint slot in localStorage. **NEW DIVE** on the title sc
 |---|---|
 | WASD / Arrows | Move. The diver's body always faces the way they walk |
 | Mouse | Aim the suit lamp and tools (scanner, welder, tether) independently of the body |
-| Hold Left Click | Use the equipped tool. Scanner: crew biometrics, hidden wiring, keypad residue, laser tripwires. Welder: feather the trigger and keep the heat needle in the green |
+| Hold Left Click | Use the equipped tool. Scanner: aim at a ◇ tag and hold to catalogue it in the Databank (persists between runs; some targets sit in hazards or alert WARDEN-09); crew biometrics, hidden wiring, keypad residue, laser tripwires. Welder: feather the trigger and keep the heat needle in the green |
 | Click (Mag-Tether) | Fire the grapple at the ◎ plate you're aiming near: levers out of reach, security drones |
 | Right Click | Draw the Diagnostic Scanner (quick-switch) |
 | Q | Scanner mode (with the scanner drawn): BIO / VITALS (crew biometrics), SIGNAL / LOGIC (wiring, residue, tripwires), THERMAL / ENV (temperatures) |
@@ -43,7 +44,7 @@ Saves are a single checkpoint slot in localStorage. **NEW DIVE** on the title sc
 | Space | Dash (brief invulnerability) |
 | F | Lamp on/off |
 | 1–3 / Wheel | Switch multi-tool module (1 Scanner, 2 Arc Welder, 3 Mag-Tether). The Hydro-Suit is passive |
-| Tab / M | Field dossier |
+| Tab / M | Field dossier; inside it, 1 / 2 switch between the dossier and the research Databank |
 | Esc | Pause and settings: resolution (960×540 / 640×360 pixel grid), optional retro dithering and CRT scanlines (off by default), shadows, FPS, volume |
 
 ## Structure
