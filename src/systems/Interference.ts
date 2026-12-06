@@ -74,17 +74,17 @@ export class Interference {
   }
 
   /** Permanent low fields around WARDEN-09's own hardware: its core under the bridge, its relay panels, its cameras. */
-  registerWarden(st: Station): void {
+  registerWarden(st: Station, active: () => boolean = () => true): void {
     const north = st.level('north');
     const bridge = north.doors.find((d) => d.ch === 'F');
-    if (bridge) this.add({ id: 'warden_core', pos: bridge.pos.clone(), radius: 11, strength: 0.7 });
+    if (bridge) this.add({ id: 'warden_core', pos: bridge.pos.clone(), radius: 11, strength: 0.7, enabled: active });
     const relay = (id: string, chunk: Parameters<Station['level']>[0], ch: string, strength: number) => {
       const c = st.level(chunk).consoles.get(ch);
-      if (c) this.add({ id, pos: c.pos.clone(), radius: 6, strength });
+      if (c) this.add({ id, pos: c.pos.clone(), radius: 6, strength, enabled: active });
     };
     relay('relay_east', 'east', 'R', 0.4);
     relay('relay_south', 'south', 'C', 0.4);
     relay('relay_north', 'north', 'Q', 0.45);
-    north.cameras.forEach((cam, i) => this.add({ id: `camera_${i}`, pos: cam.pos.clone(), radius: 4, strength: 0.3 }));
+    north.cameras.forEach((cam, i) => this.add({ id: `camera_${i}`, pos: cam.pos.clone(), radius: 4, strength: 0.3, enabled: active }));
   }
 }

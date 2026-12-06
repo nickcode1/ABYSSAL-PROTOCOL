@@ -112,10 +112,11 @@ export class NorthWing {
       range: 2.3,
       promptHeight: 2.4,
       label: () => 'Inspect Command Bridge door',
+      enabled: () => !s.has('bridge_open'),
       onInteract: () => {
         g.audio.deny();
         s.chronicle.record('inspect', 'Tried the Command Bridge', { curiosity: 1 }, { once: 'door_F' });
-        s.toast(`BRIDGE: ${bridge.info.sealed} Thorne would have the clearance.`, 'warn');
+        s.toast(`BRIDGE: ${bridge.info.sealed} Thorne would have the clearance${s.has('spike_assembled') ? ' — or cut the seal with the welder [2].' : '.'}`, 'warn');
       },
     });
 
@@ -216,7 +217,7 @@ export class NorthWing {
       {
         title: 'EREBUS-9 FLIGHT RECORDER — AUDIO FRAGMENTS',
         items: [
-          ...g.story.spike.sourceItem('cipher', 'EXTRACT CIPHER SEED', ['> COPYING KEY MATERIAL FROM RECORDER BUFFER ... OK', '> CIPHER SEED STORED IN SUIT BUFFER'], () => g.story.warden.say('You are copying my keys, Mr. Vance. That is noted.', 1.2)),
+          ...g.story.spike.sourceItem('cipher', 'EXTRACT CIPHER SEED', ['> COPYING KEY MATERIAL FROM RECORDER BUFFER ... OK', '> CIPHER SEED STORED IN SUIT BUFFER'], () => g.story.warden.say('You are copying my keys, Contractor Vance. That is noted.', 1.2)),
           {
             label: 'FRAGMENT 03:10 (BRIDGE)',
             run: (): TermLine[] => {

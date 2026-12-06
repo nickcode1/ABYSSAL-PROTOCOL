@@ -65,6 +65,7 @@ const thorne: DialogueTree = {
   start: (s) => {
     if (!s.has('met_thorne')) return 'intro';
     if (s.has('scanned_thorne') && !s.has('thorne_scan_raised')) return 'scan_raised';
+    if (s.has('spike_assembled') && !s.has('bridge_open') && !s.has('warden_down') && !s.has('warden_flee')) return 'bridge_ask';
     if (s.has('sub_charged') && !s.has('code_alpha')) return 'alpha';
     if (s.has('core_online') && !s.has('m2_reported')) return 'after_core';
     if (s.has('m2_reported') && !s.has('rostova_released') && !s.has('thorne_west')) return 'west_hint';
@@ -73,6 +74,45 @@ const thorne: DialogueTree = {
     return 'repeat';
   },
   nodes: {
+    bridge_ask: {
+      speaker: 'thorne',
+      mood: 'guarded',
+      text: (s) =>
+        s.has('spike_failed_1')
+          ? 'You tried once already. The whole station felt it. ...And now you want my bridge again.'
+          : "I know what you're building. A spike, for WARDEN's core. The core is under my bridge. So you need my door.",
+      choices: [
+        {
+          text: 'Open the bridge, Director. Let me end this.',
+          tone: 'pragmatic',
+          when: (s) => s.chronicle.trustOf('thorne') >= 2,
+          next: 'bridge_yes',
+        },
+        {
+          text: 'Open the bridge, Director. Let me end this.',
+          tone: 'pragmatic',
+          when: (s) => s.chronicle.trustOf('thorne') < 2,
+          next: 'bridge_no',
+        },
+        { text: 'Not yet.', next: null },
+      ],
+    },
+    bridge_yes: {
+      speaker: 'thorne',
+      mood: 'tired',
+      text: (s) =>
+        s.isSaboteur('thorne')
+          ? "...Do it. Shut it up. It's the only thing on this station that knows everything. Clearance five — the door is yours."
+          : 'Clearance five. The door is yours. If that thing wakes up angry, I want it on record that I let you in.',
+      effects: [{ type: 'flag', flag: 'bridge_open_thorne' }],
+      next: null,
+    },
+    bridge_no: {
+      speaker: 'thorne',
+      mood: 'angry',
+      text: "No. I don't know you, and I don't know what that thing does to my station. If you're so sure, cut your way in. I'll know exactly who to blame.",
+      next: null,
+    },
     intro: {
       speaker: 'thorne',
       mood: 'tired',

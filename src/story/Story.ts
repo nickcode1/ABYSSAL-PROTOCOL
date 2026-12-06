@@ -11,6 +11,7 @@ import { Evidence } from './Evidence';
 import { Warden } from './Warden';
 import { Spike } from './Spike';
 import { Lockdown } from './Lockdown';
+import { Finale } from './Finale';
 import { NorthWing } from './NorthWing';
 import { Prologue } from './Prologue';
 import { SouthWing } from './SouthWing';
@@ -34,6 +35,7 @@ export class Story {
   readonly warden: Warden;
   readonly spike: Spike;
   readonly lockdown: Lockdown;
+  readonly finale: Finale;
 
   constructor(private g: Game) {
     this.atrium = g.station.level('atrium');
@@ -50,6 +52,7 @@ export class Story {
     this.warden = new Warden(g);
     this.spike = new Spike(g);
     this.lockdown = new Lockdown(g);
+    this.finale = new Finale(g);
     g.state.bus.on('flag', (f) => {
       if (f === 'code_beta') {
         g.audio.itemGet();
@@ -98,7 +101,16 @@ export class Story {
   refreshObjective(): void {
     const s = this.s;
     let o: string;
-    const wing = this.prologue.objective() ?? this.endgame.objective() ?? this.north.objective() ?? this.south.objective() ?? this.west.objective();
+    // The hub collapsing outranks everything; otherwise an active spike step outranks the sub checklist.
+    const urgent = s.has('ev2_fired') || s.has('clamps_released');
+    const wing =
+      this.prologue.objective() ??
+      (urgent ? this.endgame.objective() : null) ??
+      this.finale.objective() ??
+      this.endgame.objective() ??
+      this.north.objective() ??
+      this.south.objective() ??
+      this.west.objective();
     if (wing) o = wing;
     else if (s.has('core_online')) {
       if (!s.has('sato_freed')) o = 'Free whoever is trapped behind the grate in the Core chamber';
@@ -171,11 +183,13 @@ export class Story {
     this.warden.applyWorld(instant);
     this.spike.applyWorld();
     this.lockdown.applyWorld();
+    this.finale.applyWorld();
   }
 
   /** Whether a crew member can be spoken to face-to-face right now (others answer intercoms). */
   canTalk(id: CrewId): boolean {
-    if (id === 'thorne' && this.thorneOnBridge()) return false;
+    if (id === 'thorne' && this.thorneOnBridge() && !this.s.has('bridge_open')) return false;
+    if (this.finale.isTaken(id)) return false;
     if (id === 'toby' && !this.s.has('closet_open')) return false;
     return this.west.canTalk(id) && this.south.canTalk(id) && this.north.canTalk(id);
   }
@@ -201,6 +215,7 @@ export class Story {
     this.evidence.update(dt);
     this.warden.update();
     this.spike.update(dt);
+    this.finale.update(dt);
     const g = this.g;
     this.updateScattered();
     const sato = g.npc('sato');
@@ -280,7 +295,7 @@ export class Story {
       range: 2.0,
       promptHeight: 2.2,
       label: () => (this.s.has('met_thorne') ? 'Bridge intercom · Thorne' : 'Answer the bridge intercom'),
-      enabled: () => this.s.has('prologue_done') && this.thorneOnBridge(),
+      enabled: () => this.s.has('prologue_done') && this.thorneOnBridge() && !this.s.has('bridge_open'),
       onInteract: () => {
         g.audio.beep(520, 0.1, 0.06, 'triangle');
         this.s.meet('thorne');
@@ -482,6 +497,7 @@ export class Story {
     const menu: TermMenu = {
       title: 'EREBUS-9 STATION OS v4.1 — ATRIUM NODE',
       items: [
+        ...this.finale.statusItems(),
         {
           label: 'STATION STATUS',
           run: (): TermLine[] => {

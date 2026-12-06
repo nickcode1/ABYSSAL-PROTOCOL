@@ -26,10 +26,15 @@ export class BoardingUI {
 
   open(onDone: (c: BoardingChoice | null) => void): void {
     this.onDone = onDone;
-    const crew = Object.fromEntries(HUMANS.map((id) => [id, 'board'])) as Record<CrewId, Fate>;
+    const crew = Object.fromEntries(HUMANS.map((id) => [id, this.taken(id) ? 'stay' : 'board'])) as Record<CrewId, Fate>;
     this.choice = { crew, vance: 'board', bram: this.state.has('bram_online'), specimen: false, accused: null };
     this.root.classList.remove('hidden');
     this.render();
+  }
+
+  /** Sealed in by WARDEN-09 after a failed spike (and WARDEN still running): can't reach the dock. */
+  private taken(id: CrewId): boolean {
+    return this.state.has(`warden_took:${id}`) && !this.state.has('warden_down');
   }
 
   get active(): boolean {
@@ -53,7 +58,10 @@ export class BoardingUI {
     if (!el) return;
     const [act, who, val] = el.dataset.act!.split(':');
     const c = this.choice;
-    if (act === 'fate') c.crew[who as CrewId] = val as Fate;
+    if (act === 'fate') {
+      if (this.taken(who as CrewId)) return this.audio.deny();
+      c.crew[who as CrewId] = val as Fate;
+    }
     else if (act === 'vance') c.vance = val as 'board' | 'stay';
     else if (act === 'bram') c.bram = val === '1';
     else if (act === 'spec') c.specimen = val === '1';
@@ -88,11 +96,12 @@ export class BoardingUI {
       if (vols[id]) notes.push(`<i class="vol">offers to stay — ${esc(vols[id]!)}</i>`);
       if (id === 'mercer' && !s.isSaboteur('mercer') && !c.specimen && f !== 'stay' && !vols[id]) notes.push('<i class="warnn">won\'t leave the specimen willingly</i>');
       if (c.accused === id) notes.push('<i class="acc">ACCUSED</i>');
+      if (this.taken(id)) notes.push('<i class="warnn">sealed in by WARDEN-09 — cannot reach the dock</i>');
       return row(
         portrait(id),
         CREW[id].name,
         CREW[id].role,
-        btn(`fate:${id}:board`, 'BOARD', f === 'board') + btn(`fate:${id}:restrain`, 'RESTRAIN', f === 'restrain') + btn(`fate:${id}:stay`, 'STAY', f === 'stay', 'stay'),
+        this.taken(id) ? '<span class="na">SEALED IN</span>' : btn(`fate:${id}:board`, 'BOARD', f === 'board') + btn(`fate:${id}:restrain`, 'RESTRAIN', f === 'restrain') + btn(`fate:${id}:stay`, 'STAY', f === 'stay', 'stay'),
         notes.join(''),
       );
     }).join('');

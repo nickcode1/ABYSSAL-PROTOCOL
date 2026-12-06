@@ -147,6 +147,20 @@ export class Lockdown {
     return best;
   }
 
+  /**
+   * WARDEN takes a wing's drones for itself (the finale): docked security
+   * drones there wake as lockdown units, and a fresh patrol spins up.
+   */
+  rouse(wing: ChunkId, instant: boolean): void {
+    if (this.s.has('warden_down')) return;
+    for (const d of this.g.drones.list)
+      if (d.level.id === wing && d.mode === 'docked') {
+        d.owner = 'lockdown';
+        d.mode = 'patrol';
+      }
+    this.wakePatrol(wing, instant);
+  }
+
   private standDown(): void {
     for (const d of this.g.drones.list) if (d.owner === 'lockdown') this.g.drones.dock(d);
   }

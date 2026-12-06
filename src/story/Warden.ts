@@ -70,7 +70,7 @@ export class Warden {
     const cp = this.north.checkpoints[0] ?? this.north.cellCenter(12, 22);
     g.checkpoint.copy(cp);
     g.save();
-    this.say('Containment perimeter adjusted. North Wing sealed. It is safer for everyone if you stay where you are, Mr. Vance.', 0.8);
+    this.say('Containment perimeter adjusted. North Wing sealed. It is safer for everyone if you stay where you are, Contractor Vance.', 0.8);
     if (!s.has('n3_released'))
       g.after(8, () => s.toast('N-3 intercom, Sparks: "That wasn\'t me! Something just slammed N-1 — I didn\'t touch it. Get the power back and the doors are ours again."', 'alert'));
   }
@@ -80,7 +80,7 @@ export class Warden {
     this.g.after(3, () => {
       this.atrium.openDoor('N');
       this.g.audio.doorOpen();
-      this.say('Perimeter... restored. Noted, Mr. Vance.');
+      this.say('Perimeter... restored. Noted, Contractor Vance.');
     });
   }
 
@@ -153,7 +153,7 @@ export class Warden {
       enabled: () => s.has('warden_beat2') && !s.has('north_power'),
       onInteract: () => {
         g.audio.deny();
-        if (s.setFlag('warden_n1_tried')) this.say('That door is closed for your protection, Mr. Vance.');
+        if (s.setFlag('warden_n1_tried')) this.say('That door is closed for your protection, Contractor Vance.');
         else s.toast('N-1 · LOCKED — OVERRIDE: WARDEN-09. The servo won\'t answer. North Wing power would give the crew control back.', 'warn');
       },
     });

@@ -27,6 +27,7 @@ npm run preview    # serve the production build
 | `?debug&warp=3` | Debug only: simulates N seconds before the first frame, so lights and ambience have settled (handy for screenshots). |
 | `?debug&rejoin=thorne,toby` | Debug only: override the seeded rejoin roll (list who rejoins the Atrium; `?debug&rejoin=` for neither). |
 | `?debug&fire=spike_parts_2` | Debug only: set flags *with* their events (unlike `flags`), so story reactions run — e.g. WARDEN beats. |
+| `?debug&spikerun=6` | Debug only: run the seated spike after N seconds, as the bridge console would (blockers included). Pair with `&crisis=warden:<variant>` and `&fire=spike_assembled,spike_cipher:<variant>`. |
 | `?debug&interfere=0.8` | Debug only: drop an interference zone of that strength (0–1, radius 14) where the diver starts. |
 | `?debug&talk=toby` | Debug only: open a crew member's dialogue remotely right after start. |
 | `?debug&dossier=evidence` | Debug only: open the dossier on a page (`field`, `evidence` or `databank`) right after start. |

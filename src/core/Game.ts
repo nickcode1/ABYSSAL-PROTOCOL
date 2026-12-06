@@ -433,7 +433,7 @@ export class Game {
     this.schedules.refresh();
     this.wireState();
     this.registerThermal();
-    this.interference.registerWarden(this.station);
+    this.interference.registerWarden(this.station, () => !this.state.has('warden_down'));
     this.registerNpcInteractions();
     // Testing shortcut: start in the Atrium with the scanner, as before the prologue existed.
     if (new URLSearchParams(location.search).has('skipprologue')) this.skipPrologue(atrium.spawns['P']);
@@ -482,6 +482,9 @@ export class Game {
           this.player.position.copy(this.checkpoint);
         }
       }
+      // ?spikerun=6 runs the seated spike after N seconds, as the bridge console would (finale tests).
+      const sr = Number(params.get('spikerun') ?? 0);
+      if (sr > 0) this.after(sr, () => this.story.finale.debugRun());
       // ?lampoff starts with the suit lamp off (drone sight cones shrink).
       if (params.has('lampoff')) this.flashlight.on = false;
       // ?pingat=chunk:c,r drops a live pinger on that cell (G-throw stand-in for headless tests).
@@ -1356,7 +1359,7 @@ export class Game {
     this.story.prologue.labels((id, pos, html, cls) => hud.label(id, v.copy(pos), html, cls, cam));
     if (this.mode === 'play') this.research.labels((id, pos, html, cls) => hud.label(id, v.copy(pos), html, cls, cam));
     if (this.mode === 'play' && this.state.debug) this.story.evidence.debugLabels((id, pos, html, cls) => hud.label(id, v.copy(pos), html, cls, cam));
-    if (this.mode === 'play' && this.state.debug) hud.label('warden-dbg', v.copy(this.player.position).setY(3.4), `<span>WARDEN ${esc(this.story.warden.debugReadout())}</span>`, 'research', cam);
+    if (this.mode === 'play' && this.state.debug) hud.label('warden-dbg', v.copy(this.player.position).setY(3.4), `<span>WARDEN ${esc(this.story.warden.debugReadout())} · ${esc(this.story.finale.debugReadout())}</span>`, 'research', cam);
 
     // Welder: gauge on the active target, small markers on nearby weld points.
     if (this.toolIndex === TOOL_WELDER && this.mode === 'play') {

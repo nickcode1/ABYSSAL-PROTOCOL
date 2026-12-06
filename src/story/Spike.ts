@@ -182,7 +182,13 @@ export class Spike {
             ]),
             { text: '' },
             { text: `DIAGNOSIS LOCK ..... ${lock ? this.variantName(lock).toUpperCase() : 'NONE (evidence journal)'}`, cls: lock ? undefined : 'warn' },
-            this.cipher ? { text: `SPIKE .............. ASSEMBLED · CIPHER ${this.variantName(this.cipher).toUpperCase()}` } : { text: 'SPIKE .............. NOT ASSEMBLED', cls: 'dimln' },
+            s.has('warden_down')
+              ? { text: 'SPIKE .............. SPENT · WARDEN-09 IS DOWN' }
+              : s.has('warden_flee')
+                ? { text: 'SPIKE .............. BURNT OUT · NO TRIES LEFT', cls: 'bad' }
+                : this.cipher
+                  ? { text: `SPIKE .............. ASSEMBLED · CIPHER ${this.variantName(this.cipher).toUpperCase()}` }
+                  : { text: `SPIKE .............. NOT ASSEMBLED${s.has('spike_failed_1') ? ' · ONE RETRY LEFT' : ''}`, cls: 'dimln' },
           ];
         },
       },
@@ -201,7 +207,7 @@ export class Spike {
         },
       });
     }
-    if (this.known && !this.cipher && SPIKE_PARTS.every((p) => this.partState(p.id) !== 'missing'))
+    if (this.known && !this.cipher && !s.has('warden_flee') && !s.has('warden_down') && SPIKE_PARTS.every((p) => this.partState(p.id) !== 'missing'))
       items.push({
         label: 'ASSEMBLE SPIKE',
         run: (): TermLine[] => {
