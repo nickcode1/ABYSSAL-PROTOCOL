@@ -1,0 +1,28 @@
+# CLAUDE.md
+
+Guidance for AI coding agents working in this repo.
+
+## Read first
+- **`DESIGN.md`** is the source of truth for direction and decided rules. If a request, a pasted summary or an older note conflicts with its "Canonical decisions" table, ask before changing course. Items marked **Proposal** are not agreed yet.
+- **`README.md`** covers running the game, controls, structure and the art-direction rules.
+
+## Commands
+- `npm run dev`: dev server at http://localhost:5173
+- `npm run typecheck` (or `npx tsc --noEmit`): must pass before any commit
+- `npm run build`: type-check plus production build
+
+## Testing URL parameters
+- `?seed=123` fixed run · `?autostart` skip the title · `?skipprologue` start in the Atrium
+- With `?debug`: `&at=chunk:c,r` place the diver, `&flags=a,b` set story flags, `&warp=3` simulate N seconds before the first frame (settled lights for screenshots)
+
+## Conventions
+- World state is **derived from story flags** (`applyWorld`), so a save rebuilds the station exactly. New story state goes through flags.
+- **No real-time timers** end the game. Escalation is event-driven (`GameState.advanceStage`).
+- Colours come from `BRIEF` / `PAL` in `src/graphics/PixelTextureGenerator.ts`; no new neon hexes.
+- Characters are outlined low-poly 3D models (not 2D sprites). The camera is orthographic isometric.
+- Tune lighting by screenshot, not by numbers: three.js divides ambient by π.
+- Every light emitter registers a `LightSource` (shared `LightPool`); do not add raw `PointLight`s.
+- Keep the code typed and commented in the existing style; content (dialogue, maps, crew) lives in `src/data/`.
+
+## Git
+- Work on the user's current branch (`Adam-1.0`); commit or push only when asked.
