@@ -1,6 +1,7 @@
 import type { CrewId } from '../data/crew';
 import { seedCrisis, type CrisisOverride } from './seed';
 import { SOURCES, seedSources } from './sources';
+import { narrow, type Mark } from './journal';
 import type { CrisisDef, CrisisRun, EvidenceId } from './types';
 import { CRISES } from './warden';
 
@@ -94,6 +95,30 @@ export function checkSourceRun(seed: number, run: CrisisRun): Problem[] {
   return out;
 }
 
+/**
+ * Journal rules: marking the truth narrows to the right variant, ruling out
+ * everything else does too, and trusting the planted clue leaves nothing
+ * standing (so the contradiction is visible, never a wrong answer).
+ */
+export function checkJournal(run: CrisisRun): Problem[] {
+  const out: Problem[] = [];
+  const def = CRISES[run.crisis] as CrisisDef;
+  const v = def.variants.find((x) => x.id === run.variant);
+  if (!v) return out;
+  const marks: Partial<Record<EvidenceId, Mark>> = {};
+  for (const e of v.evidence) marks[e] = 'confirmed';
+  marks[run.planted] = 'planted';
+  const truth = narrow(def, marks).filter((r) => r.standing !== 'eliminated');
+  if (truth.length !== 1 || truth[0].id !== v.id || truth[0].standing !== 'match') out.push({ rule: 'journal-truth', detail: `${v.id}: confirmed truth leaves ${truth.map((r) => `${r.id}:${r.standing}`).join(', ')}` });
+  const ruled: Partial<Record<EvidenceId, Mark>> = {};
+  for (const e of def.evidence) if (!v.evidence.includes(e)) ruled[e] = 'ruled_out';
+  const left = narrow(def, ruled).filter((r) => r.standing !== 'eliminated');
+  if (left.length !== 1 || left[0].id !== v.id) out.push({ rule: 'journal-elimination', detail: `${v.id}: ruling out the rest leaves ${left.map((r) => r.id).join(', ')}` });
+  const trusted = narrow(def, { ...marks, [run.planted]: 'confirmed' }).filter((r) => r.standing !== 'eliminated');
+  if (trusted.length) out.push({ rule: 'journal-planted-contradicts', detail: `${v.id}: trusting planted ${run.planted} still leaves ${trusted.map((r) => r.id).join(', ')}` });
+  return out;
+}
+
 /** Evidence types that, if genuine, identify one variant on their own. */
 export function telltales(def: CrisisDef): EvidenceId[] {
   return def.evidence.filter((e) => def.variants.filter((v) => v.evidence.includes(e)).length === 1);
@@ -135,7 +160,7 @@ export function validateAll(count: number, actors: CrewId[]): Report {
     report.variants[run.variant] = (report.variants[run.variant] ?? 0) + 1;
     report.planted[`${run.variant}:${run.planted}`] = (report.planted[`${run.variant}:${run.planted}`] ?? 0) + 1;
     plantedSeen.add(`${run.crisis}:${run.planted}`);
-    for (const p of [...checkRun(run), ...checkSourceRun(seed, run)]) report.problems.push({ ...p, seed });
+    for (const p of [...checkRun(run), ...checkSourceRun(seed, run), ...checkJournal(run)]) report.problems.push({ ...p, seed });
     if (JSON.stringify(run) !== JSON.stringify(seedCrisis(seed, run.human.actor, override)))
       report.problems.push({ rule: 'deterministic', detail: 'same seed, different run', seed });
   };

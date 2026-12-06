@@ -6,6 +6,13 @@ import { TRAITS } from '../state/Chronicle';
 import { $, esc } from './dom';
 import { portrait } from './portraits';
 import { CATEGORY_NAME, DATABANK, type DatabankCategory, type DatabankEntry } from '../data/databank';
+import { EVIDENCE } from '../crisis/evidence';
+import { MARKS, MARK_LABEL, narrow, type Mark } from '../crisis/journal';
+import { SOURCES } from '../crisis/sources';
+import type { CrisisDef, EvidenceId } from '../crisis/types';
+import { CRISES } from '../crisis/warden';
+
+export type DossierPage = 'field' | 'evidence' | 'databank';
 
 /** What the Databank page needs to know (implemented by the research system + persistent store). */
 export interface DatabankSource {
@@ -31,7 +38,8 @@ export class Dossier {
   private statements = $('dossier-statements');
   private field = $('dossier-field');
   private databankEl = $('dossier-databank');
-  private page: 'field' | 'databank' = 'field';
+  private evidenceEl = $('dossier-evidence');
+  private page: DossierPage = 'field';
   /** Research Databank source (set once the research system exists). */
   private db: DatabankSource | null = null;
   /** Extra debug lines (evidence sources), supplied by the game. */
@@ -43,7 +51,101 @@ export class Dossier {
     private whereIs: (id: CrewId) => string | null = () => null,
   ) {
     this.root.addEventListener('mousedown', (e) => e.stopPropagation());
-    for (const b of this.root.querySelectorAll<HTMLButtonElement>('.dtab')) b.addEventListener('click', () => this.setPage(b.dataset.page as 'field' | 'databank'));
+    for (const b of this.root.querySelectorAll<HTMLButtonElement>('.dtab')) b.addEventListener('click', () => this.setPage(b.dataset.page as DossierPage));
+    this.evidenceEl.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-ev][data-mark]');
+      if (!b) return;
+      this.toggleMark(b.dataset.ev as EvidenceId, b.dataset.mark as Exclude<Mark, 'none'>);
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Evidence journal (docs/M5-WARDEN-09.md step 5)
+  // ---------------------------------------------------------------------------
+
+  private get crisisDef(): CrisisDef {
+    return CRISES[this.state.crisis.crisis] as CrisisDef;
+  }
+
+  /** The player's mark on an evidence type (stored as run flags `mark:E3:confirmed`). */
+  markOf(e: EvidenceId): Mark {
+    return MARKS.find((m) => this.state.has(`mark:${e}:${m}`)) ?? 'none';
+  }
+
+  /** Called when a mark changes (sound, chronicle). */
+  onMark: (e: EvidenceId, mark: Mark) => void = () => {};
+
+  private toggleMark(e: EvidenceId, mark: Exclude<Mark, 'none'>): void {
+    const next: Mark = this.markOf(e) === mark ? 'none' : mark;
+    for (const m of MARKS) this.state.clearFlag(`mark:${e}:${m}`);
+    if (next !== 'none') this.state.setFlag(`mark:${e}:${next}`);
+    this.onMark(e, next);
+    this.renderEvidence();
+  }
+
+  /** What the scanner has turned up for one evidence type so far. */
+  private findings(e: EvidenceId): { positive: number; clean: number; rows: string[] } {
+    const s = this.state;
+    let positive = 0;
+    let clean = 0;
+    const rows: string[] = [];
+    for (const src of SOURCES.filter((x) => x.evidence === e)) {
+      if (s.has(`evp:${src.id}`)) {
+        positive++;
+        rows.push(`<li class="ev-planted">⚠ ${esc(src.name)} — looks staged</li>`);
+      } else if (s.has(`evd:${src.id}`)) {
+        positive++;
+        rows.push(`<li class="ev-pos">✓ ${esc(src.name)} — holds up</li>`);
+      } else if (s.has(`evf:${src.id}`)) {
+        positive++;
+        rows.push(`<li class="ev-pos">+ ${esc(src.name)} — positive, not inspected</li>`);
+      } else if (s.has(`evc:${src.id}`)) {
+        clean++;
+        rows.push(`<li class="ev-clean">− ${esc(src.name)} — clean</li>`);
+      }
+    }
+    return { positive, clean, rows };
+  }
+
+  private renderEvidence(): void {
+    const def = this.crisisDef;
+    const marks = Object.fromEntries(def.evidence.map((e) => [e, this.markOf(e)])) as Partial<Record<EvidenceId, Mark>>;
+    const modeTag = (e: EvidenceId) => (EVIDENCE[e].mode === 'BIO_VITALS' ? 'BIO' : EVIDENCE[e].mode === 'THERMAL_ENV' ? 'THM' : 'SIG');
+    let anyFound = false;
+    const rows = def.evidence
+      .map((e) => {
+        const f = this.findings(e);
+        if (f.rows.length) anyFound = true;
+        const m = marks[e] ?? 'none';
+        const btns = MARKS.map((k) => `<button class="ev-btn ${k}${m === k ? ' on' : ''}" data-ev="${e}" data-mark="${k}">${MARK_LABEL[k]}</button>`).join('');
+        const tally = f.rows.length ? `${f.positive} positive · ${f.clean} clean` : 'no readings yet';
+        return `<div class="ev-row mark-${m}"><div class="ev-head"><span class="ev-id">${e}</span><b>${esc(EVIDENCE[e].name)}</b><span class="ev-mode">${modeTag(e)}</span><span class="ev-tally">${tally}</span></div><p class="ev-hint">${esc(EVIDENCE[e].hint)}</p>${
+          f.rows.length ? `<ul class="ev-found">${f.rows.join('')}</ul>` : ''
+        }<div class="ev-btns">${btns}</div></div>`;
+      })
+      .join('');
+
+    const result = narrow(def, marks);
+    const standing = result.filter((r) => r.standing !== 'eliminated');
+    const anyMarked = def.evidence.some((e) => (marks[e] ?? 'none') !== 'none');
+    const verdict = !anyMarked
+      ? 'Mark what you find. Confirmed evidence a protocol doesn\'t produce rules it out; so does ruling out evidence it needs.'
+      : standing.length === 0
+        ? 'Nothing fits. Something you confirmed doesn\'t belong — check for a planted reading.'
+        : standing.length === 1 && standing[0].standing === 'match'
+          ? 'One protocol fits everything you\'ve confirmed.'
+          : `${standing.length} protocol${standing.length === 1 ? '' : 's'} still possible.`;
+    const variants = def.variants
+      .map((v) => {
+        const r = result.find((x) => x.id === v.id)!;
+        const chips = v.evidence.map((e) => `<span class="ev-chip mark-${marks[e] ?? 'none'}">${e} ${esc(EVIDENCE[e].name)}</span>`).join('');
+        const tag = r.standing === 'eliminated' ? `ELIMINATED · ${esc(r.why ?? '')}` : r.standing === 'match' ? 'MATCH' : 'POSSIBLE';
+        return `<div class="ev-variant ${r.standing}"><div class="ev-head"><b>${esc(v.name)}</b><span class="ev-standing">${tag}</span></div><div class="ev-chips">${chips}</div></div>`;
+      })
+      .join('');
+
+    $('ev-count').textContent = anyFound ? `${def.evidence.filter((e) => this.findings(e).positive > 0).length}` : '';
+    this.evidenceEl.innerHTML = `<section><h3>EVIDENCE</h3>${rows}</section><section><h3>${esc(def.name)} · PROTOCOLS</h3>${variants}<p class="ev-verdict">${verdict}</p><p class="ev-legend">CONFIRMED: it's real · RULED OUT: it isn't happening · PLANTED?: someone faked it (ignored when narrowing)</p></section>`;
   }
 
   setDatabank(src: DatabankSource): void {
@@ -54,20 +156,23 @@ export class Dossier {
     return !this.root.classList.contains('hidden');
   }
 
-  show(page?: 'field' | 'databank'): void {
+  show(page?: DossierPage): void {
     if (page) this.page = page;
     this.render();
+    this.renderEvidence();
     this.setPage(this.page);
     this.root.classList.remove('hidden');
   }
 
-  /** Switch between the field dossier and the research Databank (1 / 2 or the tabs). */
-  setPage(page: 'field' | 'databank'): void {
+  /** Switch between the field dossier, the evidence journal and the research Databank (1 / 2 / 3 or the tabs). */
+  setPage(page: DossierPage): void {
     this.page = page;
     this.field.classList.toggle('hidden', page !== 'field');
     this.databankEl.classList.toggle('hidden', page !== 'databank');
+    this.evidenceEl.classList.toggle('hidden', page !== 'evidence');
     for (const b of this.root.querySelectorAll<HTMLButtonElement>('.dtab')) b.classList.toggle('on', b.dataset.page === page);
     if (page === 'databank') this.renderDatabank();
+    if (page === 'evidence') this.renderEvidence();
   }
 
   private renderDatabank(): void {

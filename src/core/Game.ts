@@ -19,7 +19,7 @@ import { Hazards } from '../systems/Hazards';
 import { InteractionSystem } from '../systems/Interaction';
 import { SWEET_MAX, SWEET_MIN, Welder } from '../systems/Welder';
 import { DialogueUI } from '../ui/DialogueUI';
-import { Dossier } from '../ui/Dossier';
+import { Dossier, type DossierPage } from '../ui/Dossier';
 import { Hud, type ToolSlot } from '../ui/Hud';
 import { Databank } from '../state/Databank';
 import { Research } from '../systems/Research';
@@ -404,6 +404,11 @@ export class Game {
     this.schedules = new Schedules(this);
     this.research = new Research(this);
     this.dossier.debugExtra = () => this.story.evidence.debugReadout();
+    this.dossier.onMark = (e, mark) => {
+      this.audio.beep(mark === 'none' ? 420 : mark === 'confirmed' ? 880 : mark === 'ruled_out' ? 520 : 660, 0.05, 0.05, 'square');
+      if (mark !== 'none') this.state.chronicle.record('journal', `Marked ${e} ${mark}`, { diligence: 1 }, { once: `mark_${e}` });
+      this.save();
+    };
     this.dossier.setDatabank({ has: (id) => this.databank.has(id), fresh: (id) => this.databank.fresh.has(id), fragments: (e) => this.research.fragments(e) });
     this.schedules.refresh();
     this.wireState();
@@ -443,7 +448,8 @@ export class Game {
       // ?talk=<crew id> opens that crew member's dialogue remotely (intercom-style) right after start.
       const talk = params.get('talk') as CrewId | null;
       if (talk && CREW[talk]) this.after(0.2, () => this.talkRemote(talk));
-      if (params.get('dossier') === 'databank' || params.get('dossier') === 'field') this.after(0.1, () => { this.openModal('dossier'); this.dossier.show(params.get('dossier') as 'field' | 'databank'); });
+      const page = params.get('dossier') as DossierPage | null;
+      if (page && ['field', 'evidence', 'databank'].includes(page)) this.after(0.1, () => { this.openModal('dossier'); this.dossier.show(page); });
       const sm = SCAN_MODES.find((m) => m.tag === params.get('scanmode')?.toUpperCase());
       if (sm) this.scanMode = sm.id;
       this.debugScanHold = params.has('scanhold');
@@ -843,7 +849,8 @@ export class Game {
       if (input.wasPressed('Escape')) this.setPaused(false);
     } else if (modeAtStart === 'dossier') {
       if (input.wasPressed('Digit1')) this.dossier.setPage('field');
-      if (input.wasPressed('Digit2')) this.dossier.setPage('databank');
+      if (input.wasPressed('Digit2')) this.dossier.setPage('evidence');
+      if (input.wasPressed('Digit3')) this.dossier.setPage('databank');
       if (input.wasPressed('Tab', 'KeyM', 'Escape')) {
         this.dossier.hide();
         this.closeModal();

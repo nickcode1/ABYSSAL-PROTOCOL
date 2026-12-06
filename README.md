@@ -27,7 +27,7 @@ npm run preview    # serve the production build
 | `?debug&warp=3` | Debug only: simulates N seconds before the first frame, so lights and ambience have settled (handy for screenshots). |
 | `?debug&rejoin=thorne,toby` | Debug only: override the seeded rejoin roll (list who rejoins the Atrium; `?debug&rejoin=` for neither). |
 | `?debug&talk=toby` | Debug only: open a crew member's dialogue remotely right after start. |
-| `?debug&dossier=databank` | Debug only: open the dossier on a page (`field` or `databank`) right after start. |
+| `?debug&dossier=evidence` | Debug only: open the dossier on a page (`field`, `evidence` or `databank`) right after start. |
 | `?debug&scanmode=thm&scanhold` | Debug only: start in a scanner mode (`bio`, `sig`, `thm`) and keep the scanner sweeping without a mouse. |
 
 Saves are a single checkpoint slot in localStorage. **NEW DIVE** on the title screen wipes it.
@@ -46,7 +46,7 @@ Saves are a single checkpoint slot in localStorage. **NEW DIVE** on the title sc
 | Space | Dash (brief invulnerability) |
 | F | Lamp on/off |
 | 1–3 / Wheel | Switch multi-tool module (1 Scanner, 2 Arc Welder, 3 Mag-Tether). The Hydro-Suit is passive |
-| Tab / M | Field dossier; inside it, 1 / 2 switch between the dossier and the research Databank |
+| Tab / M | Field dossier; inside it, 1 / 2 / 3 switch between the dossier, the evidence journal (mark evidence confirmed / ruled out / planted and watch the protocols narrow) and the research Databank |
 | Esc | Pause and settings: resolution (960×540 / 640×360 pixel grid), optional retro dithering and CRT scanlines (off by default), shadows, FPS, volume |
 
 ## Structure

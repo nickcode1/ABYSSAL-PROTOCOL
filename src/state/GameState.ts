@@ -121,6 +121,11 @@ export class GameState {
     return this.flags.has(flag);
   }
 
+  /** Remove a flag (journal marks are the only flags that can be undone). */
+  clearFlag(flag: string): void {
+    this.flags.delete(flag);
+  }
+
   setFlag(flag: string): boolean {
     if (this.flags.has(flag)) return false;
     this.flags.add(flag);
