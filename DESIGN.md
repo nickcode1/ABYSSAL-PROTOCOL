@@ -32,7 +32,7 @@ A top-down isometric survival mystery aboard **Station Erebus-9**, 6,000 m down 
 | Controls | WASD move · mouse aims lamp and tools · hold LMB use tool · **RMB draws the scanner** · **E interacts** · Space dash · F lamp · 1–3 / wheel switch tools · Tab/M dossier · Esc pause. |
 | HUD | Flat 1-px `#4A5755` frames on dark slate panels; Silkscreen headers, VT323 text; portrait and SUIT/PRES bars top-left, wireframe map top-right, `[E]` prompt bottom-centre only next to something usable. |
 | Opening | The isolated Docking Bay 04 prologue (airlock → flooded catwalk → checkpoint → ladder to the Atrium). **Built.** |
-| Crew on arrival | **Scattered** across the station when Vance reaches the Atrium, not barricaded together. **Decided, not yet built** (the current build has Thorne and Toby in the Atrium). |
+| Crew on arrival | **Scattered** across the station when Vance reaches the Atrium, not barricaded together. Built (M5 step 6): Thorne is sealed on the Command Bridge and talks over the hub intercom; Toby hides in closet M-1 and talks through the door. Whether each rejoins the Atrium is seeded per run. |
 | Mystery model | Phasmophobia-style diagnosis of one seeded crisis per run, replacing a pure traitor vote. |
 | First crisis | **WARDEN-09 AI**, built end to end before any other crisis, with three variants: Containment Scuttle, Quarantine Lockdown, Mimic Protocol. |
 | Lore across runs | A lore codex persists between runs. |

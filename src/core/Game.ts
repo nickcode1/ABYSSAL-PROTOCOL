@@ -255,20 +255,23 @@ export class Game {
         this.dust.emit(p.x + (Math.random() - 0.5) * 0.5, 0.15, p.z + (Math.random() - 0.5) * 0.5, -dir.x * 2 + (Math.random() - 0.5) * 2, 0.6 + Math.random(), -dir.z * 2 + (Math.random() - 0.5) * 2, 0.6);
     };
 
+    // Scattered on arrival (DESIGN.md §3): Thorne has sealed himself on the Command Bridge,
+    // Toby is hiding in maintenance closet M-1. Schedules moves them once they rejoin.
+    const bridgeLvl = this.station.level('north');
     const thorne = new Npc(
       'thorne',
-      atrium.spawns['1'],
+      bridgeLvl.cellCenter(16, 5),
       {
         kind: 'schedule',
         points: [
-          { x: 28, z: 8, wait: 6, face: Math.PI * 0.85 },
-          { x: 16, z: 6.2, wait: 5, face: Math.PI },
-          { x: 34, z: 15, wait: 4, face: Math.PI / 2 },
+          { x: bridgeLvl.wx(16), z: bridgeLvl.wz(5), wait: 6, face: Math.PI },
+          { x: bridgeLvl.wx(20), z: bridgeLvl.wz(3), wait: 5, face: 0 },
         ],
       },
       { speed: 1.8 },
     );
-    const toby = new Npc('toby', atrium.spawns['2'], { kind: 'follow', target: () => thorne.position, distance: 2.4, idle: [] }, { speed: 2.6, nervous: true });
+    const tobySpot = atrium.cellCenter(26, 1);
+    const toby = new Npc('toby', tobySpot, { kind: 'schedule', points: [{ x: tobySpot.x, z: tobySpot.z, wait: 8, face: -Math.PI / 2 }] }, { speed: 2.6, nervous: true });
     const east = this.station.level('east');
     const satoSpawn = east.spawns['3'];
     const sato = new Npc(
@@ -424,6 +427,9 @@ export class Game {
       (window as unknown as { __game: Game }).__game = this;
       // Debug-only: ?flags=a,b sets story flags; ?at=chunk:c,r puts the diver on that local cell.
       const params = new URLSearchParams(location.search);
+      // ?rejoin=thorne,toby (or ?rejoin= for neither) overrides the seeded rejoin roll.
+      const rj = params.get('rejoin');
+      if (rj !== null) this.state.crisis.human.rejoin = { thorne: rj.includes('thorne'), toby: rj.includes('toby') };
       const flags = params.get('flags');
       if (flags) {
         for (const f of flags.split(',')) this.state.flags.add(f.trim());
@@ -432,6 +438,10 @@ export class Game {
         this.hud.setTools(this.tools, this.toolIndex);
         this.story.refreshObjective();
       }
+      if (flags || rj !== null) this.schedules.refresh();
+      // ?talk=<crew id> opens that crew member's dialogue remotely (intercom-style) right after start.
+      const talk = params.get('talk') as CrewId | null;
+      if (talk && CREW[talk]) this.after(0.2, () => this.talkRemote(talk));
       if (params.get('dossier') === 'databank' || params.get('dossier') === 'field') this.after(0.1, () => { this.openModal('dossier'); this.dossier.show(params.get('dossier') as 'field' | 'databank'); });
       const sm = SCAN_MODES.find((m) => m.tag === params.get('scanmode')?.toUpperCase());
       if (sm) this.scanMode = sm.id;

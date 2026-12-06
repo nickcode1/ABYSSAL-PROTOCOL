@@ -469,9 +469,12 @@ export class Prologue {
     }, () => {
       g.hud.area('CENTRAL ATRIUM');
       g.audio.impact(0.5);
-      g.after(0.6, () => g.bark('thorne', '—nobody touches that sub until I say so!', 3.2));
-      g.after(2.2, () => g.bark('toby', 'D-Director! Someone\'s coming down the ladder!', 3.4));
-      g.after(4.4, () => s.toast('The Central Atrium. Two survivors, wound tight — and they have seen you.', 'info'));
+      g.after(1.2, () => s.toast('The Central Atrium. Emergency lights, a cold galley, a holo-table talking to nobody. No one is here.', 'info'));
+      g.after(5.5, () => {
+        g.audio.beep(520, 0.12, 0.06, 'triangle');
+        g.audio.beep(390, 0.12, 0.06, 'triangle');
+        s.toast('INTERCOM: "—Bridge to the Atrium. Whoever just came down that ladder: the panel by the status console. Pick it up."', 'alert');
+      });
     });
   }
 }

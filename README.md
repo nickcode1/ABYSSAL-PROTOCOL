@@ -25,6 +25,8 @@ npm run preview    # serve the production build
 | `?debug&at=prologue:14,4` | Debug only: puts the diver on a local cell of a chunk (`atrium`, `east`, `west`, `trench`, `south`, `north`, `prologue`). |
 | `?debug&flags=pro_scanner,pro_breaker` | Debug only: sets story flags before play (the world is rebuilt from them). |
 | `?debug&warp=3` | Debug only: simulates N seconds before the first frame, so lights and ambience have settled (handy for screenshots). |
+| `?debug&rejoin=thorne,toby` | Debug only: override the seeded rejoin roll (list who rejoins the Atrium; `?debug&rejoin=` for neither). |
+| `?debug&talk=toby` | Debug only: open a crew member's dialogue remotely right after start. |
 | `?debug&dossier=databank` | Debug only: open the dossier on a page (`field` or `databank`) right after start. |
 | `?debug&scanmode=thm&scanhold` | Debug only: start in a scanner mode (`bio`, `sig`, `thm`) and keep the scanner sweeping without a mouse. |
 

@@ -76,7 +76,7 @@ const thorne: DialogueTree = {
     intro: {
       speaker: 'thorne',
       mood: 'tired',
-      text: "You're the salvage contractor. So the ping actually reached someone. ...Wonderful. And now you're as stuck as the rest of us.",
+      text: "This is Director Thorne, on the Command Bridge. You're the salvage contractor. So the ping actually reached someone. ...Wonderful. And now you're as stuck as the rest of us.",
       effects: [{ type: 'flag', flag: 'met_thorne' }],
       choices: [
         { text: 'Are you hurt? What happened down here?', tone: 'empathetic', next: 'what_happened', effects: [{ type: 'trust', npc: 'thorne', amount: 5 }] },
@@ -97,8 +97,9 @@ const thorne: DialogueTree = {
     },
     bridge: {
       speaker: 'thorne',
-      text: 'When the doors released I came straight here. Seven of us left. Eight if you count Bram. Nine, now, with you.',
+      text: "When the doors released, I sealed them again from this side. Something on this station opens and shuts doors on its own, and I'm staying where I can read the logs. Seven of us left. Eight if you count Bram. Nine, now, with you. Scattered all over the station.",
       choices: [
+        { text: 'Come down. We should stick together.', tone: 'empathetic', next: 'stay_up' },
         { text: "What's the fastest way to get everyone out?", tone: 'pragmatic', next: 'way_off' },
         {
           text: "You said 'seismic charge.' Charges are planted.",
@@ -136,6 +137,12 @@ const thorne: DialogueTree = {
       text: '...It was. Thank you. Nobody else has asked.',
       next: 'way_off',
     },
+    stay_up: {
+      speaker: 'thorne',
+      mood: 'guarded',
+      text: "Together is how a station loses everyone at once. The last time this crew was in one room, a charge went off under it. ...I'll come down when the station can keep its own doors shut.",
+      next: 'way_off',
+    },
     way_off: {
       speaker: 'thorne',
       text: 'There is one submersible left, in the South Dock. Launching it takes three override codes and a fuelled ballast system. I hold one code. Sato and Mercer hold the others.',
@@ -164,7 +171,7 @@ const thorne: DialogueTree = {
     },
     start: {
       speaker: 'thorne',
-      text: "The status console by the north wall. It'll tell you what's still alive on this station. Then the East Wing — Mira Sato went to restart the core. We lost contact an hour ago.",
+      text: "The status console, right beside you. It'll tell you what's still alive on this station. Then the East Wing — Mira Sato went to restart the core. We lost contact an hour ago. ...And Toby Lin is somewhere in the hub. He stopped answering me. Find him, if you can.",
       effects: [{ type: 'flag', flag: 'thorne_briefed' }],
       next: null,
     },
@@ -248,8 +255,8 @@ const thorne: DialogueTree = {
       mood: 'guarded',
       text: (s) =>
         s.isSaboteur('thorne')
-          ? 'Here. With Toby. Ask him. ...Ask him.'
-          : "Here, watching Toby count rivets. The bulkhead was in the North Wing — Sparks's side of the station.",
+          ? 'On the bridge. Alone. Where else would I be? ...Nobody can say otherwise. Can they.'
+          : "On the bridge, watching the board light up. The bulkhead was in the North Wing — Sparks's side of the station. I didn't touch it.",
       effects: [
         {
           type: 'note',
@@ -257,8 +264,8 @@ const thorne: DialogueTree = {
           title: 'Thorne during the surge',
           text: (s) =>
             s.isSaboteur('thorne')
-              ? 'Thorne says he was in the Atrium with Toby when the bulkhead sealed. He repeated "ask him" twice.'
-              : 'Thorne says he was in the Atrium with Toby when the bulkhead sealed. Says it was in the North Wing.',
+              ? 'Thorne says he was alone on the bridge when the bulkhead sealed. Then he pointed out that nobody can contradict him.'
+              : 'Thorne says he was on the bridge when the bulkhead sealed, and that it was in the North Wing.',
         },
       ],
       next: null,
@@ -306,7 +313,7 @@ const thorne: DialogueTree = {
                 ? 'The West Wing. Elena and Julian. Then we see about the dock.'
                 : s.has('console_checked')
                   ? 'The East Wing, contractor. Everything below this deck depends on that core.'
-                  : 'The status console by the north wall. Then the East Wing.',
+                  : 'The status console beside you. Then the East Wing.',
       next: null,
     },
   },
@@ -327,10 +334,10 @@ const toby: DialogueTree = {
     intro: {
       speaker: 'toby',
       mood: 'nervous',
-      text: "Oh! Oh — you're real. Sorry. I thought — sorry. Toby. Toby Lin, junior tech. Are you here to get us out?",
+      text: "Oh! Oh — you're real. You're not— sorry. I thought — sorry. Toby. Toby Lin, junior tech. I'm in the closet. I'm not coming out. Are you here to get us out?",
       effects: [{ type: 'flag', flag: 'met_toby' }],
       choices: [
-        { text: "That's the plan. Stay close and you'll be fine.", tone: 'empathetic', next: 'reassured', effects: [{ type: 'trust', npc: 'toby', amount: 8 }] },
+        { text: "That's the plan. You're safe now. I promise.", tone: 'empathetic', next: 'reassured', effects: [{ type: 'trust', npc: 'toby', amount: 8 }] },
         { text: "I'm here to get me out. You're welcome to tag along.", tone: 'blunt', next: 'hurt', effects: [{ type: 'trust', npc: 'toby', amount: -6 }] },
         { text: 'Where were you when the blast hit?', tone: 'suspicious', next: 'alibi', effects: [{ type: 'trust', npc: 'toby', amount: -2 }] },
       ],
@@ -338,7 +345,7 @@ const toby: DialogueTree = {
     reassured: {
       speaker: 'toby',
       mood: 'warm',
-      text: "Okay. Okay, good. I'll stick near Director Thorne. He knows what he's doing. ...Mostly.",
+      text: "Okay. Okay, good. I'm still staying in here, though. This door locks from the inside. It's the only door on this station that still does what it's told.",
       next: 'gossip',
     },
     hurt: {
@@ -392,19 +399,22 @@ const toby: DialogueTree = {
     },
     repeat: {
       speaker: 'toby',
-      text: "I'm sticking close to the Director. Shout if you need a hand with anything technical. Small, technical things.",
+      text: (s) =>
+        !s.has('closet_open')
+          ? "Still here. Still not coming out. Shout if you need a hand with anything technical. Small, technical things. Through the door."
+          : s.has('closet_open') && s.crisis.human.rejoin.toby
+            ? "The galley's the only place the lights don't flicker. I'm staying where people walk past."
+            : "I'm going to stay in here a bit longer. The door's open. That's... that's a start, right?",
       choices: [
         {
-          text: 'Do you know the code for the maintenance closet?',
-          ifFlag: 'closet_seen',
-          ifNotFlag: 'closet_code_known',
+          text: 'Toby, open the door. I need what\'s in there.',
+          ifNotFlag: 'closet_open',
           when: (s) => s.chronicle.trustOf('toby') >= 5,
           next: 'closet_yes',
         },
         {
-          text: 'Do you know the code for the maintenance closet?',
-          ifFlag: 'closet_seen',
-          ifNotFlag: 'closet_code_known',
+          text: 'Toby, open the door. I need what\'s in there.',
+          ifNotFlag: 'closet_open',
           when: (s) => s.chronicle.trustOf('toby') < 5,
           next: 'closet_no',
         },
@@ -414,21 +424,21 @@ const toby: DialogueTree = {
     closet_yes: {
       speaker: 'toby',
       mood: 'warm',
-      text: (s) => `Sparks's closet? Yeah — it's *${s.secrets.closetCode}*. They swear they change it every week. They don't.`,
+      text: "...Okay. Okay. Stepping back from the door. The welder's on the rack — it's Sparks's, so you found it. Not me.",
       effects: [
-        { type: 'flag', flag: 'closet_code_known' },
         { type: 'flag', flag: 'closet_by_toby' },
-        { type: 'note', id: 'closet_code', title: 'Closet M-1 code', text: (s) => `Toby gave me the maintenance closet code freely: ${s.secrets.closetCode}.` },
+        { type: 'flag', flag: 'toby_opened' },
+        { type: 'note', id: 'closet_code', title: 'Closet M-1', text: 'Toby trusted me enough to unlock closet M-1 from the inside.' },
       ],
       next: null,
     },
     closet_no: {
       speaker: 'toby',
       mood: 'nervous',
-      text: "That's Sparks's closet. I'm... really not supposed to give that out.",
+      text: "I'm not opening this door. Not for a voice. I don't know you. ...Sorry. There's a keypad, if you're so sure.",
       choices: [
         {
-          text: 'Toby. The station is coming apart. The code. Now.',
+          text: 'Toby. The station is coming apart. Open the door. Now.',
           tone: 'blunt',
           next: 'closet_coerced',
           effects: [
@@ -436,7 +446,7 @@ const toby: DialogueTree = {
             { type: 'flag', flag: 'toby_coerced' },
           ],
         },
-        { text: "What if I promise not to tell Sparks? Pinky swear.", tone: 'joking', next: 'closet_joke', effects: [{ type: 'trust', npc: 'toby', amount: 2 }] },
+        { text: "If anything's out here, I promise to scream first. You'll have plenty of warning.", tone: 'joking', next: 'closet_joke', effects: [{ type: 'trust', npc: 'toby', amount: 2 }] },
         {
           text: "Okay. I won't make you. I'll find another way.",
           tone: 'empathetic',
@@ -448,23 +458,23 @@ const toby: DialogueTree = {
     closet_coerced: {
       speaker: 'toby',
       mood: 'angry',
-      text: (s) => `...*${s.secrets.closetCode}*. It's ${s.secrets.closetCode}. You didn't have to— forget it.`,
+      text: "...Fine! FINE. It's open. Take what you need. You didn't have to— forget it.",
       effects: [
-        { type: 'flag', flag: 'closet_code_known' },
         { type: 'flag', flag: 'closet_by_toby' },
         { type: 'flag', flag: 'toby_cold' },
-        { type: 'note', id: 'closet_code', title: 'Closet M-1 code', text: (s) => `I pressured Toby into giving up the closet code: ${s.secrets.closetCode}.` },
+        { type: 'flag', flag: 'toby_opened' },
+        { type: 'note', id: 'closet_code', title: 'Closet M-1', text: 'I shouted Toby into unlocking closet M-1. He did it. He won\'t look at me.' },
       ],
       next: null,
     },
     closet_joke: {
       speaker: 'toby',
       mood: 'warm',
-      text: (s) => `...Pfft. Fine. *${s.secrets.closetCode}*. You didn't hear it from me.`,
+      text: "...Pfft. That's— okay, that's actually reassuring. Stepping back. It's open.",
       effects: [
-        { type: 'flag', flag: 'closet_code_known' },
         { type: 'flag', flag: 'closet_by_toby' },
-        { type: 'note', id: 'closet_code', title: 'Closet M-1 code', text: (s) => `Toby slipped me the closet code after a bad joke: ${s.secrets.closetCode}.` },
+        { type: 'flag', flag: 'toby_opened' },
+        { type: 'note', id: 'closet_code', title: 'Closet M-1', text: 'Toby unlocked closet M-1 from the inside after a bad joke.' },
       ],
       next: null,
     },
@@ -482,7 +492,7 @@ const toby: DialogueTree = {
             { type: 'trait', trait: 'empathy', amount: 1 },
           ],
         },
-        { text: 'I need the maintenance closet code, Toby.', tone: 'blunt', ifFlag: 'closet_seen', ifNotFlag: 'closet_code_known', next: 'closet_no' },
+        { text: 'I need you to open the door, Toby.', tone: 'blunt', ifNotFlag: 'closet_open', next: 'closet_no' },
         { text: '(Leave him be.)', next: null },
       ],
     },

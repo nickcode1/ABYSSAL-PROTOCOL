@@ -48,6 +48,9 @@ export class Story {
         g.save();
         g.after(2, () => g.state.toast('The West Wing intercom light is blinking. Someone in there is alive.', 'info'));
       }
+      if (f === 'toby_opened' && !g.state.has('closet_open')) g.after(0.4, () => this.tobyOpensCloset());
+      if (f === 'core_online' && g.state.crisis.human.rejoin.thorne && !g.state.has('ev2_fired'))
+        g.after(9, () => g.state.toast('Bridge intercom, Thorne: "Core\'s back. ...I\'m coming down. I can\'t sit up here listening to it any more."', 'info'));
       if (f === 'code_gamma') {
         g.audio.itemGet();
         g.state.toast('OVERRIDE CODE GAMMA acquired — 2 of 3.', 'success');
@@ -58,6 +61,22 @@ export class Story {
 
   private get s() {
     return this.g.state;
+  }
+
+  // =========================================================================
+  // Where the scattered crew are (docs/M5-WARDEN-09.md §3.8); pure functions of flags + seed
+  // =========================================================================
+
+  /** Thorne is sealed on the Command Bridge: reachable only over the bridge intercom. */
+  thorneOnBridge(): boolean {
+    const s = this.s;
+    if (s.has('ev2_fired')) return false;
+    return !(s.crisis.human.rejoin.thorne && s.has('core_online'));
+  }
+
+  /** Toby has come out of closet M-1 and rejoined the hub. */
+  tobyOut(): boolean {
+    return this.s.has('closet_open') && this.s.crisis.human.rejoin.toby;
   }
 
   // =========================================================================
@@ -72,19 +91,21 @@ export class Story {
     else if (s.has('core_online')) {
       if (!s.has('sato_freed')) o = 'Free whoever is trapped behind the grate in the Core chamber';
       else if (!s.has('code_beta') && !s.has('sato_withheld')) o = 'Ask Sato for Override Code Beta';
-      else o = 'Return to the Atrium and report to Thorne';
+      else o = this.thorneOnBridge() ? 'Report to Thorne on the bridge intercom (Atrium, by the status console)' : 'Return to the Atrium and report to Thorne';
     } else if (s.has('relay_solved')) o = 'Cross the bridge and restart the Geothermal Core';
     else if (s.has('east_entered')) o = 'Power the Turbine Hall bridge from the relay terminal';
     else if (s.has('conduit_welded')) o = 'Enter the East Wing';
     else if (s.has('has_welder'))
       o = s.has('saw_cut_conduit') ? 'Weld conduit E-2 — equip the welder [2] and hold LMB at the cut' : 'Find the cut in conduit E-2 along the East corridor (scan)';
     else if (s.has('closet_seen'))
-      o = s.has('closet_code_known') ? 'Open maintenance closet M-1 (code is in your dossier)' : 'Get the code for closet M-1 — ask around, or scan the keypad';
+      o = s.has('closet_code_known')
+        ? 'Open maintenance closet M-1 (code is in your dossier)'
+        : 'Get into closet M-1 — talk Toby into opening it, or work out the keypad code (scan it)';
     else if (s.has('saw_cut_conduit')) o = 'Find a welder — try maintenance closet M-1 off the Atrium';
     else if (s.has('knows_conduit_fault') || s.has('tried_east_door')) o = 'Trace conduit E-2 along the East corridor wall — hold LMB to scan';
     else if (s.has('console_checked')) o = 'Reach the East Wing bulkhead';
     else if (s.has('met_thorne')) o = 'Check the status console by the north wall';
-    else o = 'Find the surviving crew in the Atrium';
+    else o = 'The Atrium is empty. Answer the bridge intercom by the status console';
     s.setObjective(o);
   }
 
@@ -139,6 +160,8 @@ export class Story {
 
   /** Whether a crew member can be spoken to face-to-face right now (others answer intercoms). */
   canTalk(id: CrewId): boolean {
+    if (id === 'thorne' && this.thorneOnBridge()) return false;
+    if (id === 'toby' && !this.s.has('closet_open')) return false;
     return this.west.canTalk(id) && this.south.canTalk(id) && this.north.canTalk(id);
   }
 
@@ -161,10 +184,33 @@ export class Story {
     this.endgame.update(dt);
     this.prologue.update(dt);
     const g = this.g;
+    this.updateScattered();
     const sato = g.npc('sato');
     if (!this.s.has('sato_freed') && !this.s.has('sato_called') && sato.position.distanceTo(g.player.position) < 12) {
       this.s.setFlag('sato_called');
       g.bark('sato', 'Hey! HEY! Is someone out there?! Over here — behind the grate!', 4.5);
+    }
+  }
+
+  /** Toby whispers through the closet door; Thorne leaves the sealed bridge when his rejoin comes. */
+  private updateScattered(): void {
+    const g = this.g;
+    const s = this.s;
+    const p = g.player.position;
+    const toby = g.npc('toby');
+    if (!s.has('closet_open') && !s.has('toby_heard') && s.has('prologue_done') && toby.position.distanceTo(p) < 9) {
+      s.setFlag('toby_heard');
+      g.bark('toby', 'Is— is somebody out there? Don\'t open the door. Please don\'t open the door.', 4.5);
+    }
+    // The bridge door stays sealed (it's the finale's set piece), so Thorne steps off-stage: he
+    // reappears at the Atrium's north wall while Vance is somewhere else.
+    const thorne = g.npc('thorne');
+    const north = g.station.level('north');
+    const onBridgeDeck =
+      thorne.position.x > north.wx(13.5) && thorne.position.x < north.wx(22.5) && thorne.position.z > north.wz(0.5) && thorne.position.z < north.wz(8.5);
+    if (onBridgeDeck && !this.thorneOnBridge() && thorne.position.distanceTo(p) > 14 && this.atrium.cellCenter(12, 2).distanceTo(p) > 10) {
+      thorne.position.copy(this.atrium.cellCenter(12, 2));
+      g.schedules.release('thorne');
     }
   }
 
@@ -173,6 +219,8 @@ export class Story {
     const s = this.s;
     if (id === 'sato' && !s.has('sato_freed')) return 'The grate! You need a welder for the grate!';
     if (id === 'toby' && s.has('toby_coerced')) return '...';
+    if (id === 'toby' && !s.has('closet_open')) return '';
+    if (id === 'thorne' && this.thorneOnBridge()) return '';
     if (id === 'mercer' && s.has('dive_via_bypass')) return 'You broke my lock. You broke my LOCK.';
     if (id === 'sparks' && !s.has('n3_released')) return 'Hello? Is someone out there?';
     if (id === 'bram' && !s.has('bram_online')) return '';
@@ -207,6 +255,20 @@ export class Story {
       label: () => 'Use status console',
       onInteract: () => this.openStatusConsole(),
     });
+    // Thorne, sealed on the Command Bridge, talks over the hub intercom beside the console.
+    g.interactions.add({
+      id: 'bridge-intercom',
+      position: consolePos.clone().add(new THREE.Vector3(CELL * 1.6, 0, 0.8)),
+      range: 2.0,
+      promptHeight: 2.2,
+      label: () => (this.s.has('met_thorne') ? 'Bridge intercom · Thorne' : 'Answer the bridge intercom'),
+      enabled: () => this.s.has('prologue_done') && this.thorneOnBridge(),
+      onInteract: () => {
+        g.audio.beep(520, 0.1, 0.06, 'triangle');
+        this.s.meet('thorne');
+        g.talkRemote('thorne');
+      },
+    });
 
     for (const door of a.doors) {
       const pos = door.pos.clone().addScaledVector(door.facing, CELL * 0.9);
@@ -218,9 +280,20 @@ export class Story {
           position: pos,
           range: 2.2,
           promptHeight: 2.2,
-          label: () => 'Use keypad · closet M-1',
+          label: () => (this.s.has('met_toby') ? 'Use keypad · closet M-1' : 'Knock · closet M-1'),
           enabled: () => !this.s.has('closet_open'),
-          onInteract: () => this.openKeypad(),
+          onInteract: () => (this.s.has('met_toby') ? this.openKeypad() : this.talkThroughCloset()),
+        });
+        // Once you've met him, Toby answers through the door (a step along the wall from the keypad).
+        const side = new THREE.Vector3(-door.facing.z, 0, door.facing.x);
+        g.interactions.add({
+          id: 'closet-door',
+          position: pos.clone().addScaledVector(side, 1.3),
+          range: 1.6,
+          promptHeight: 2.2,
+          label: () => 'Talk through the door · Toby',
+          enabled: () => this.s.has('met_toby') && !this.s.has('closet_open'),
+          onInteract: () => this.talkThroughCloset(),
         });
         g.addScannable({
           id: 'keypad',
@@ -330,6 +403,27 @@ export class Story {
         g.audio.doorOpen();
       },
     });
+  }
+
+  private talkThroughCloset(): void {
+    const s = this.s;
+    s.setFlag('closet_seen');
+    s.setFlag('toby_heard');
+    s.meet('toby');
+    this.g.audio.impact(0.15);
+    this.g.talkRemote('toby');
+  }
+
+  /** Toby unlocks M-1 from the inside (talked into it). */
+  private tobyOpensCloset(): void {
+    const g = this.g;
+    const s = this.s;
+    s.setFlag('closet_open');
+    s.setFlag('closet_via_toby');
+    s.chronicle.record('closet', 'Toby opened closet M-1 from inside', {});
+    this.atrium.openDoor('K');
+    g.audio.doorOpen();
+    g.save();
   }
 
   private takeWelder(): void {

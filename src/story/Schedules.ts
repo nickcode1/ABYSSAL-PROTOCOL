@@ -43,6 +43,9 @@ export class Schedules {
       comms_desk: at('north', 32, 5, 16),
       north_check: at('north', 12, 21, 14),
       sonar: at('north', 5, 6.5, 16),
+      bridge_holo: at('north', 16, 5, 26, S),
+      bridge_desk: at('north', 20, 3, 18, 0),
+      closet: at('atrium', 26, 1, 30, -S / 2),
     };
     // Gathering spots along the dock walkway, facing the sub.
     (['thorne', 'sato', 'rostova', 'sparks', 'bram'] as CrewId[]).forEach((id, i) => (this.anchors[`gather_${id}`] = at('south', 12 + i * 3, 7.5, 999, 0)));
@@ -69,7 +72,8 @@ export class Schedules {
     if (f('ev2_fired') && id !== 'mercer' && id !== 'toby') return [`gather_${id}`];
     switch (id) {
       case 'thorne':
-        if (!f('m2_reported')) return null;
+        // Sealed on the Command Bridge until (in some runs) the core comes back.
+        if (this.g.story.thorneOnBridge()) return ['bridge_holo', 'bridge_desk'];
         return ['atrium_console', 'atrium_table', ...(f('north_equalised') ? ['north_check'] : []), ...(f('decon_done') ? ['atrium_galley'] : []), 'atrium_north'];
       case 'sato':
         if (!f('sato_freed') || !f('core_online')) return null;
@@ -84,8 +88,11 @@ export class Schedules {
       case 'bram':
         if (!f('bram_online')) return null;
         return ['dock_pump', 'dock_walk', 'dock_bay', ...(f('dock_drained') ? ['atrium_table', 'atrium_east', 'east_ante'] : [])];
+      case 'toby':
+        // In closet M-1 until it opens; then (in some runs) back out to the hub.
+        return this.g.story.tobyOut() ? ['atrium_galley', 'atrium_table', ...(this.g.story.thorneOnBridge() ? [] : ['atrium_console'])] : ['closet'];
       default:
-        // Mercer stays barricaded behind his glass; Toby follows Thorne.
+        // Mercer stays barricaded behind his glass.
         return null;
     }
   }

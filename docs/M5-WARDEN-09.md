@@ -164,7 +164,7 @@ Each step leaves the game playable, and is verified by type-check, a quick play-
 | 3 | ✅ **Scanner modes** plus `THERMAL_ENV` visuals and HUD chip | M | 1 | Each mode shows its tint; thermal scannables react only in thermal mode. |
 | 4 | **Evidence sources** for E1, E3–E7 in the existing wings, registered from the seeded variant | L | 1, 3 | With `?debug`, each source reports found/true/planted; manual pass in every wing. |
 | 5 | **Evidence journal UI** with mark states and variant elimination | M | 4 | Marking evidence narrows the variant list correctly. |
-| 6 | **Scattered crew opening**: empty Atrium, Toby in M-1, Thorne on the bridge intercom, objective chain and dialogue | M | — | Prologue → Atrium flow reads cleanly; old Thorne/Toby beats no longer fire in the Atrium. |
+| 6 | ✅ **Scattered crew opening**: empty Atrium, Toby in M-1, Thorne on the bridge intercom, objective chain and dialogue | M | — | Prologue → Atrium flow reads cleanly; old Thorne/Toby beats no longer fire in the Atrium. |
 | 7 | **Interference field** (lamp, minimap, scanner) | S | 3 | Zone strength visibly scales effects; no frame cost spike. |
 | 8 | **WARDEN escalation beats** 1–3 and PA voice | M | 4, 7 | Each beat fires once, from its trigger, and survives save/load. |
 | 9 | **Fabricator and spike components** | M | 4 | Components only from their sources; spike configured from the diagnosis lock. |
