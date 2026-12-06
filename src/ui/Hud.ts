@@ -140,6 +140,23 @@ export class Hud {
       .filter((x) => x.s.owned)
       .map(({ s, i }) => `<div class="slot-i hud-frame ${i === active ? 'active' : ''} ${i === active && announce ? 'pulse' : ''}" title="${s.name}"><img src="${Pix.icon(s.icon)}" alt="" /><span class="key">${s.passive ? '·' : i + 1}</span></div>`)
       .join('');
+    // The scanner-mode chip only exists once the scanner does.
+    this.scanModeEl.classList.toggle('hidden', !slots[0]?.owned);
+  }
+
+  private scanModeEl = $('scan-mode');
+
+  /** Scanner mode chip (BIO / SIG / THM); `announce` pulses it and names the mode in a tip. */
+  setScanMode(tag: string, name: string, announce = false): void {
+    for (const t of ['BIO', 'SIG', 'THM']) this.scanModeEl.classList.toggle(`mode-${t}`, t === tag);
+    this.scanModeEl.classList.remove('pulse');
+    this.scanModeEl.querySelector('.tag')!.textContent = tag;
+    this.scanModeEl.title = `Scanner mode: ${name} (Q)`;
+    if (announce) {
+      void this.scanModeEl.offsetWidth;
+      this.scanModeEl.classList.add('pulse');
+      this.toast(`SCANNER · ${name}`, 'info', 1600);
+    }
   }
 
   private promptEl = $('prompt');

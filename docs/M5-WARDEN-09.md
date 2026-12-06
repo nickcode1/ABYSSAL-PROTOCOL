@@ -159,9 +159,9 @@ Each step leaves the game playable, and is verified by type-check, a quick play-
 
 | # | Step | Size | Depends on | Check |
 |---|---|---|---|---|
-| 1 | **Crisis framework**: types, seeding, `RunInfo` and save v2, debug `?crisis=` and seed readout in the debug dossier | M | — | Same seed gives the same crisis, variant and crew states after save/load. |
-| 2 | **Validation script** for evidence fairness (`npm run validate`) | S | 1 | Runs over 1000 seeds (natural + every variant forced) with no failures. |
-| 3 | **Scanner modes** plus `THERMAL_ENV` visuals and HUD chip | M | 1 | Each mode shows its tint; thermal scannables react only in thermal mode. |
+| 1 | ✅ **Crisis framework**: types, seeding, `RunInfo` and save v2, debug `?crisis=` and seed readout in the debug dossier | M | — | Same seed gives the same crisis, variant and crew states after save/load. |
+| 2 | ✅ **Validation script** for evidence fairness (`npm run validate`) | S | 1 | Runs over 1000 seeds (natural + every variant forced) with no failures. |
+| 3 | ✅ **Scanner modes** plus `THERMAL_ENV` visuals and HUD chip | M | 1 | Each mode shows its tint; thermal scannables react only in thermal mode. |
 | 4 | **Evidence sources** for E1, E3–E7 in the existing wings, registered from the seeded variant | L | 1, 3 | With `?debug`, each source reports found/true/planted; manual pass in every wing. |
 | 5 | **Evidence journal UI** with mark states and variant elimination | M | 4 | Marking evidence narrows the variant list correctly. |
 | 6 | **Scattered crew opening**: empty Atrium, Toby in M-1, Thorne on the bridge intercom, objective chain and dialogue | M | — | Prologue → Atrium flow reads cleanly; old Thorne/Toby beats no longer fire in the Atrium. |

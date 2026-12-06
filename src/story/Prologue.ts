@@ -126,7 +126,7 @@ export class Prologue {
     const cd = this.refs.conduit;
     if (cd) {
       const traced = s.has('pro_traced');
-      const hit = g.scanningNow && cd.points.some((p) => g.flashlight.inScanCone(p, g.player.position, 9));
+      const hit = g.isScanning('SIGNAL_LOGIC') && cd.points.some((p) => g.flashlight.inScanCone(p, g.player.position, 9));
       if (hit) cd.reveal = Math.min(1, cd.reveal + dt * 1.2);
       else cd.reveal = Math.max(traced && !s.has('pro_breaker') ? 0.35 : 0, cd.reveal - dt * 0.45);
       cd.group.visible = cd.reveal > 0.01;

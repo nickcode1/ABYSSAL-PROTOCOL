@@ -25,6 +25,7 @@ npm run preview    # serve the production build
 | `?debug&at=prologue:14,4` | Debug only: puts the diver on a local cell of a chunk (`atrium`, `east`, `west`, `trench`, `south`, `north`, `prologue`). |
 | `?debug&flags=pro_scanner,pro_breaker` | Debug only: sets story flags before play (the world is rebuilt from them). |
 | `?debug&warp=3` | Debug only: simulates N seconds before the first frame, so lights and ambience have settled (handy for screenshots). |
+| `?debug&scanmode=thm&scanhold` | Debug only: start in a scanner mode (`bio`, `sig`, `thm`) and keep the scanner sweeping without a mouse. |
 
 Saves are a single checkpoint slot in localStorage. **NEW DIVE** on the title screen wipes it.
 
@@ -37,6 +38,7 @@ Saves are a single checkpoint slot in localStorage. **NEW DIVE** on the title sc
 | Hold Left Click | Use the equipped tool. Scanner: crew biometrics, hidden wiring, keypad residue, laser tripwires. Welder: feather the trigger and keep the heat needle in the green |
 | Click (Mag-Tether) | Fire the grapple at the ◎ plate you're aiming near: levers out of reach, security drones |
 | Right Click | Draw the Diagnostic Scanner (quick-switch) |
+| Q | Scanner mode (with the scanner drawn): BIO / VITALS (crew biometrics), SIGNAL / LOGIC (wiring, residue, tripwires), THERMAL / ENV (temperatures) |
 | E | Interact / talk (the prompt appears bottom-centre when you're next to something) |
 | Space | Dash (brief invulnerability) |
 | F | Lamp on/off |

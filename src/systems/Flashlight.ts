@@ -27,6 +27,8 @@ export class Flashlight {
   private dir = new THREE.Vector3(0, 0, -1);
   on = true;
   scanBlend = 0;
+  /** Sweep colour for the active scanner mode (set by the game each frame). */
+  readonly scanTint = SCAN.clone();
   private power = 1;
 
   constructor(scene: THREE.Scene) {
@@ -90,7 +92,7 @@ export class Flashlight {
     this.spot.position.copy(this.origin);
     this.spot.target.position.copy(target);
     this.spot.angle = THREE.MathUtils.lerp(FLASH_ANGLE, SCAN_ANGLE, this.scanBlend);
-    this.spot.color.copy(CORE).lerp(SCAN, this.scanBlend);
+    this.spot.color.copy(CORE).lerp(this.scanTint, this.scanBlend);
     // subtle handheld flicker
     const flick = 1 - (Math.sin(t * 37) * Math.sin(t * 11) > 0.985 ? 0.3 : 0);
     this.spot.intensity = 34 * this.power * flick;
@@ -103,7 +105,7 @@ export class Flashlight {
     this.beam.scale.set(r, r, len);
     this.beam.visible = this.power > 0.02;
     const u = this.beamMat.uniforms;
-    (u.uColor.value as THREE.Color).copy(SPILL).lerp(SCAN, this.scanBlend);
+    (u.uColor.value as THREE.Color).copy(SPILL).lerp(this.scanTint, this.scanBlend);
     u.uOpacity.value = (0.42 + this.scanBlend * 0.15) * this.power;
     u.uTime.value = t;
     u.uScan.value = this.scanBlend;

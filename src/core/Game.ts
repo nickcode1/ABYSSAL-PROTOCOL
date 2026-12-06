@@ -21,6 +21,7 @@ import { SWEET_MAX, SWEET_MIN, Welder } from '../systems/Welder';
 import { DialogueUI } from '../ui/DialogueUI';
 import { Dossier } from '../ui/Dossier';
 import { Hud, type ToolSlot } from '../ui/Hud';
+import type { ScanMode } from '../crisis/types';
 import { Keypad } from '../ui/Keypad';
 import { Menus } from '../ui/Menus';
 import { RelayPuzzle } from '../ui/RelayPuzzle';
@@ -89,9 +90,25 @@ export interface Scannable {
   points: THREE.Vector3[];
   need: number;
   progress: number;
+  /** Scanner mode that reads it (default SIGNAL_LOGIC: wiring, residue, tamper traces). */
+  mode?: ScanMode;
   enabled?: () => boolean;
   onReveal: () => void;
   done: boolean;
+}
+
+/** Scanner modes in Q-cycle order, with the HUD tag and beam tint for each. */
+export const SCAN_MODES: { id: ScanMode; tag: string; name: string; tint: number }[] = [
+  { id: 'BIO_VITALS', tag: 'BIO', name: 'BIO / VITALS', tint: 0x8fc49c },
+  { id: 'SIGNAL_LOGIC', tag: 'SIG', name: 'SIGNAL / LOGIC', tint: 0xb8d4ce },
+  { id: 'THERMAL_ENV', tag: 'THM', name: 'THERMAL / ENV', tint: 0xd07a45 },
+];
+
+/** Something with a temperature the THERMAL_ENV mode can read. */
+export interface ThermalSource {
+  pos: THREE.Vector3;
+  /** °C right now. */
+  temp: () => number;
 }
 
 /** Owns the scene, the main loop, modes and modals, and wires every system together. */
@@ -150,6 +167,12 @@ export class Game {
   toolIndex = -1;
   /** Whether the scanner sweep is active this frame (story modules read it). */
   scanningNow = false;
+  /** Active scanner mode (Q cycles while the scanner is equipped). */
+  scanMode: ScanMode = 'SIGNAL_LOGIC';
+  /** Everything THERMAL_ENV can read: crew, consoles, vents, the core (crisis sources add more). */
+  readonly thermal: ThermalSource[] = [];
+  /** Debug only (`?debug&scanhold`): keep the scanner sweeping without a mouse, for screenshots. */
+  private debugScanHold = false;
   checkpoint = new THREE.Vector3();
   private lastFrame = 0;
   private aimPoint = new THREE.Vector3();
@@ -373,6 +396,7 @@ export class Game {
     this.schedules = new Schedules(this);
     this.schedules.refresh();
     this.wireState();
+    this.registerThermal();
     this.registerNpcInteractions();
     // Testing shortcut: start in the Atrium with the scanner, as before the prologue existed.
     if (new URLSearchParams(location.search).has('skipprologue')) this.skipPrologue(atrium.spawns['P']);
@@ -401,6 +425,9 @@ export class Game {
         this.hud.setTools(this.tools, this.toolIndex);
         this.story.refreshObjective();
       }
+      const sm = SCAN_MODES.find((m) => m.tag === params.get('scanmode')?.toUpperCase());
+      if (sm) this.scanMode = sm.id;
+      this.debugScanHold = params.has('scanhold');
       const at = params.get('at')?.match(/^(\w+):(-?\d+),(-?\d+)$/);
       if (at) {
         const l = this.station.levels.find((x) => x.id === at[1]);
@@ -410,6 +437,8 @@ export class Game {
         }
       }
     }
+    const mode = SCAN_MODES.find((m) => m.id === this.scanMode)!;
+    this.hud.setScanMode(mode.tag, mode.name);
     if (new URLSearchParams(location.search).has('autostart')) {
       this.menus.hideTitle();
       this.beginPlay(false);
@@ -844,8 +873,9 @@ export class Game {
 
     // ---- tools ----
     const lmb = controlling && input.mouseDown(0);
-    const scanning = lmb && this.toolIndex === TOOL_SCANNER && this.tools[TOOL_SCANNER].owned;
+    const scanning = (lmb || this.debugScanHold) && this.toolIndex === TOOL_SCANNER && this.tools[TOOL_SCANNER].owned;
     this.scanningNow = scanning;
+    this.flashlight.scanTint.set(SCAN_MODES.find((m) => m.id === this.scanMode)!.tint);
     if (scanning !== this.wasScanning) {
       this.audio.setScanning(scanning);
       this.wasScanning = scanning;
@@ -870,7 +900,7 @@ export class Game {
       t,
       this.player,
       this.flashlight.on,
-      (p) => scanning && this.flashlight.inScanCone(p, this.player.position, 9),
+      (p) => this.isScanning('SIGNAL_LOGIC') && this.flashlight.inScanCone(p, this.player.position, 9),
       los,
       controlling && here?.id === 'north',
     );
@@ -1039,17 +1069,66 @@ export class Game {
         }
       }
     }
+    if (input.wasPressed('KeyQ')) this.cycleScanMode();
     if (input.wasPressed('KeyF')) {
       this.flashlight.on = !this.flashlight.on;
       this.audio.beep(this.flashlight.on ? 1200 : 700, 0.04, 0.06);
     }
   }
 
+  /** Is the scanner sweeping right now, in the given mode? */
+  isScanning(mode: ScanMode): boolean {
+    return this.scanningNow && this.scanMode === mode;
+  }
+
+  /** Q: next scanner mode. Only while the scanner is in hand. */
+  private cycleScanMode(): void {
+    if (this.toolIndex !== TOOL_SCANNER || !this.tools[TOOL_SCANNER].owned) {
+      if (this.tools[TOOL_SCANNER].owned && this.t - this.lastDenyToast > 3) {
+        this.lastDenyToast = this.t;
+        this.state.toast('Scanner modes: draw the scanner first ([1] or RMB), then [Q] to switch.', 'info');
+      }
+      return;
+    }
+    const i = SCAN_MODES.findIndex((m) => m.id === this.scanMode);
+    const next = SCAN_MODES[(i + 1) % SCAN_MODES.length];
+    this.scanMode = next.id;
+    this.audio.beep(next.id === 'BIO_VITALS' ? 880 : next.id === 'SIGNAL_LOGIC' ? 1040 : 700, 0.05, 0.05, 'square');
+    this.hud.setScanMode(next.tag, next.name, true);
+  }
+
+  /** Static heat sources the THERMAL_ENV mode can read from the start (crisis sources are added later). */
+  private registerThermal(): void {
+    const body = (n: Npc) => () => (n.inert ? 21 : 36.6 + Math.min(1.6, Math.max(0, (this.heartRate(n.id) - 80) / 25)));
+    for (const n of this.npcs) this.thermal.push({ pos: n.position, temp: body(n) });
+    for (const l of this.station.levels) {
+      for (const c of l.consoles.values()) this.thermal.push({ pos: c.pos, temp: () => (l.powered ? 34 : 14) });
+      for (const v of l.vents) this.thermal.push({ pos: v.pos, temp: () => (v.kind === 'smoker' ? 350 : 96) });
+      for (const o of l.o2Stations) this.thermal.push({ pos: o, temp: () => 4 });
+      if (l.corePos) this.thermal.push({ pos: l.corePos, temp: () => (l.coreOnline ? 612 : 71) });
+    }
+  }
+
+  /** THERMAL_ENV: temperature tags on the nearest readable sources inside the sweep. */
+  private thermalLabels(v: THREE.Vector3, cam: THREE.Camera): void {
+    const p = this.player.position;
+    const seen = this.thermal
+      .filter((s) => this.flashlight.inScanCone(s.pos, p, 10))
+      .sort((a, b) => a.pos.distanceTo(p) - b.pos.distanceTo(p))
+      .slice(0, 6);
+    seen.forEach((s, i) => {
+      const t = s.temp();
+      const cls = t >= 60 ? 'hot' : t <= 10 ? 'cold' : '';
+      this.hud.label(`thermal-${i}`, v.copy(s.pos).setY(s.pos.y + 1.2), `<span class="${cls}">${t.toFixed(t < 100 ? 1 : 0)}°C</span>`, 'thermal', cam);
+    });
+  }
+
   private updateScan(dt: number, scanning: boolean): void {
+    void scanning; // modes are read through isScanning()
     const s = this.state;
     for (const npc of this.npcs) {
       let st = this.scanTime.get(npc.id) ?? 0;
-      if (scanning && this.flashlight.inScanCone(npc.position, this.player.position, 9)) {
+      if (this.isScanning('BIO_VITALS') && this.flashlight.inScanCone(npc.position, this.player.position, 9)) {
         st += dt;
         if (st >= 0.45) {
           if (!this.scanTagUntil.has(npc.id) || this.scanTagUntil.get(npc.id)! < this.t) this.audio.scanTick();
@@ -1068,7 +1147,7 @@ export class Game {
     // Generic scannables (keypad residue, …).
     for (const sc of this.scannables) {
       if (sc.done || (sc.enabled && !sc.enabled())) continue;
-      const hit = scanning && sc.points.some((p) => this.flashlight.inScanCone(p, this.player.position, 6));
+      const hit = this.isScanning(sc.mode ?? 'SIGNAL_LOGIC') && sc.points.some((p) => this.flashlight.inScanCone(p, this.player.position, 6));
       sc.progress = hit ? sc.progress + dt : Math.max(0, sc.progress - dt * 0.5);
       if (sc.progress >= sc.need) {
         sc.done = true;
@@ -1080,7 +1159,7 @@ export class Game {
     // Hidden conduit E-2 along the corridor wall.
     const c = this.station.level('atrium').conduit!;
     const found = s.has('saw_cut_conduit');
-    const hit = scanning && c.points.some((p) => this.flashlight.inScanCone(p, this.player.position, 9));
+    const hit = this.isScanning('SIGNAL_LOGIC') && c.points.some((p) => this.flashlight.inScanCone(p, this.player.position, 9));
     if (hit) c.reveal = Math.min(1, c.reveal + dt * 1.4);
     else c.reveal = Math.max(found && !s.has('conduit_welded') ? 0.3 : 0, c.reveal - dt * 0.45);
     c.group.visible = c.reveal > 0.01;
@@ -1188,6 +1267,7 @@ export class Game {
         hud.label(`wm-${p.id}`, v.copy(p.pos).setY(p.pos.y + 0.4), '✕ WELD', 'weldmark', cam);
       }
     }
+    if (this.isScanning('THERMAL_ENV') && this.mode === 'play') this.thermalLabels(v, cam);
     hud.endLabels();
   }
 
