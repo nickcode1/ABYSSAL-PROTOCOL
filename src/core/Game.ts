@@ -482,6 +482,18 @@ export class Game {
           this.player.position.copy(this.checkpoint);
         }
       }
+      // ?ending launches the sub at once (everyone who can boards; ?ending=stay keeps Vance behind) and reveals every beat.
+      const endParam = params.get('ending');
+      if (endParam !== null)
+        this.after(0.5, () => {
+          const humans: CrewId[] = ['thorne', 'sato', 'mercer', 'sparks', 'rostova', 'toby'];
+          const taken = (id: CrewId) => this.state.has(`warden_took:${id}`) && !this.state.has('warden_down');
+          const crew = Object.fromEntries(humans.map((id) => [id, taken(id) ? 'stay' : 'board'])) as Record<CrewId, 'board' | 'stay' | 'restrain'>;
+          this.launch({ crew, vance: endParam === 'stay' ? 'stay' : 'board', bram: this.state.has('bram_online'), specimen: false, accused: null });
+          this.after(3, () => {
+            for (let i = 0; i < 40; i++) this.ending.advance();
+          });
+        });
       // ?spikerun=6 runs the seated spike after N seconds, as the bridge console would (finale tests).
       const sr = Number(params.get('spikerun') ?? 0);
       if (sr > 0) this.after(sr, () => this.story.finale.debugRun());

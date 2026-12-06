@@ -160,6 +160,7 @@ export class EndingUI {
     this.root.innerHTML = `<div class="ending-inner">
       <div class="eyebrow">EREBUS-9 · INCIDENT CLOSED</div>
       <h1>${esc(e.title)}</h1>
+      <div class="crisis-head ${e.crisis.status}">${esc(e.crisis.text)}</div>
       <div class="beats">${beats}</div>
       ${
         done

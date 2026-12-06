@@ -2332,3 +2332,18 @@ kbd {
 .sp-parts li.sp-raw span { color: var(--amber-hi); }
 .sp-parts li.sp-fab { border-left-color: var(--green); }
 .sp-parts li.sp-fab span { color: var(--green); }
+
+/* ---- Ending: the crisis headline under the title ---- */
+.crisis-head {
+  font: 18px var(--term);
+  letter-spacing: 0.12em;
+  margin: -10px 0 26px;
+  color: var(--dim);
+}
+.crisis-head.stopped {
+  color: var(--green);
+}
+.crisis-head.burnt,
+.crisis-head.running {
+  color: #e6806f;
+}

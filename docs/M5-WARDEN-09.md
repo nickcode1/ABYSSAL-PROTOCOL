@@ -178,7 +178,7 @@ Each step leaves the game playable, and is verified by type-check, a quick play-
 | 9 | ✅ **Fabricator and spike components**, plus the pinger (throwable decoy, DESIGN.md §6.4) | M | 4 | Components only from their sources; spike configured from the diagnosis lock; the pinger is made at the bench and draws attention when thrown. |
 | 9b | ✅ **Hazard-lockdown drones** (DESIGN.md §6): `Security.ts` generalised into a shared sense model (sight cone, light, noise, heat); tether rips a drone's battery, welder stuns; WARDEN wakes a patrol at beat 3 | M | 7, 8 | Drones telegraph by light; lamp off and pingers get you past; a battery rip disables one for good; spoofed packets on a drone are an E3 source in WARDEN runs. |
 | 10 | ✅ **Command Bridge finale**: access via Thorne, spike run, success and failure, variant peaks | L | 6, 8, 9 | All three variants × right/wrong diagnosis play out; retry works once. |
-| 11 | **Endings** with crisis outcome | S | 10 | Composed endings mention the crisis result and WARDEN's fate. |
+| 11 | ✅ **Endings** with crisis outcome | S | 10 | Composed endings mention the crisis result and WARDEN's fate. |
 | 12 | ✅ **Research scanner and Databank**: targeted scans with reticle and progress ring, hazard exposure while scanning, WARDEN attention, ~20 entries, multi-sample core schematic, persistent store, dossier tab | M | 1, 3 | Databank survives NEW DIVE; entries unlock once; known entries show names on a new run; scanning next to a vent costs suit integrity. |
 | 13 | **Polish pass**: WARDEN voice lines, terminal styling for WARDEN, audio stings, screenshots | M | all | Review screenshots and a full run per variant. |
 

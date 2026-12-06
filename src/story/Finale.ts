@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Game } from '../core/Game';
 import { hashString } from '../core/rng';
+import { mimicVoice } from '../crisis/outcome';
 import { spikeWorks } from '../crisis/spike';
 import type { CrisisDef } from '../crisis/types';
 import { CRISES } from '../crisis/warden';
@@ -129,10 +130,7 @@ export class Finale {
 
   /** The crew member whose voice WARDEN borrows: a truthful one, never the actor (seeded). */
   private mimicVoice(): CrewId {
-    const s = this.s;
-    const pool = HUMANS.filter((id) => id !== s.crisis.human.actor && s.crisis.human.states[id] === 'truthful');
-    const list = pool.length ? pool : HUMANS;
-    return list[hashString(`${s.run.seed}:mimic`) % list.length];
+    return mimicVoice(this.s.run.seed, this.s.crisis, HUMANS);
   }
 
   /** The lasting effects of a peak (also rebuilt after a load). */
