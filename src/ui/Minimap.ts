@@ -142,7 +142,7 @@ export class Minimap {
   }
 
   /** Called every frame; redraws at ~12 FPS (base layer once a second or when a wing is revealed). */
-  update(dt: number, player: THREE.Vector3, aim: THREE.Vector3, crew: THREE.Vector3[]): void {
+  update(dt: number, player: THREE.Vector3, aim: THREE.Vector3, crew: THREE.Vector3[], noise = 0): void {
     this.baseTimer -= dt;
     if (this.dirty || this.baseTimer <= 0) {
       this.drawBase();
@@ -173,5 +173,30 @@ export class Minimap {
     g.fillRect(x + Math.round(aim.x * 4) - 1, y + Math.round(aim.z * 4) - 1, 2, 2);
     g.fillStyle = COL.playerCore;
     g.fillRect(x - 1, y - 1, 3, 3);
+    if (noise > 0.02) this.drawStatic(noise);
+  }
+
+  /** Interference: speckle, torn scanlines and, in a strong field, the map dropping out to NO SIGNAL. */
+  private drawStatic(noise: number): void {
+    const g = this.ctx;
+    if (noise > 0.55 && Math.random() < (noise - 0.55) * 1.6) {
+      g.fillStyle = COL.bg;
+      g.fillRect(0, 0, VIEW_W, VIEW_H);
+      g.fillStyle = COL.player;
+      g.font = '8px monospace';
+      g.textAlign = 'center';
+      g.fillText('NO SIGNAL', VIEW_W / 2, VIEW_H / 2 + 3);
+    }
+    const dots = Math.round(noise * VIEW_W * VIEW_H * 0.12);
+    for (let i = 0; i < dots; i++) {
+      g.fillStyle = Math.random() < 0.5 ? 'rgba(184,212,206,0.55)' : 'rgba(7,11,14,0.8)';
+      g.fillRect(Math.floor(Math.random() * VIEW_W), Math.floor(Math.random() * VIEW_H), 1, 1);
+    }
+    const tears = Math.floor(noise * 4 * Math.random());
+    for (let i = 0; i < tears; i++) {
+      const y = Math.floor(Math.random() * VIEW_H);
+      const h = 1 + Math.floor(Math.random() * 3);
+      g.drawImage(this.canvas, 0, y, VIEW_W, h, Math.round((Math.random() - 0.5) * 10 * noise), y, VIEW_W, h);
+    }
   }
 }

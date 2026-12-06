@@ -159,6 +159,16 @@ export class Hud {
     }
   }
 
+  private noisy = false;
+
+  /** Interference at the diver: the scanner chip stutters once the field is strong enough to matter. */
+  setInterference(level: number): void {
+    const on = level > 0.25;
+    if (on === this.noisy) return;
+    this.noisy = on;
+    this.scanModeEl.classList.toggle('noisy', on);
+  }
+
   private promptEl = $('prompt');
   private promptHtml = '';
 

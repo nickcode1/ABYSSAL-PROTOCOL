@@ -30,6 +30,9 @@ export class Flashlight {
   /** Sweep colour for the active scanner mode (set by the game each frame). */
   readonly scanTint = SCAN.clone();
   private power = 1;
+  /** Interference field strength at the diver (0–1), set by the game each frame. */
+  interference = 0;
+  private dropout = 0;
 
   constructor(scene: THREE.Scene) {
     this.spot = new THREE.SpotLight(0xdce8e2, 34, 22, FLASH_ANGLE, 0.4, 1.25);
@@ -94,7 +97,14 @@ export class Flashlight {
     this.spot.angle = THREE.MathUtils.lerp(FLASH_ANGLE, SCAN_ANGLE, this.scanBlend);
     this.spot.color.copy(CORE).lerp(this.scanTint, this.scanBlend);
     // subtle handheld flicker
-    const flick = 1 - (Math.sin(t * 37) * Math.sin(t * 11) > 0.985 ? 0.3 : 0);
+    let flick = 1 - (Math.sin(t * 37) * Math.sin(t * 11) > 0.985 ? 0.3 : 0);
+    // Interference: a jittery beam, and short dropouts that get longer and more frequent with strength.
+    const k = this.interference;
+    if (k > 0.01) {
+      this.dropout = Math.max(0, this.dropout - dt);
+      if (this.dropout <= 0 && Math.random() < k * k * dt * 5) this.dropout = 0.04 + Math.random() * 0.22 * k;
+      flick *= this.dropout > 0 ? 0.08 : 1 - k * 0.45 * Math.random();
+    }
     this.spot.intensity = 34 * this.power * flick;
     this.spot.visible = this.power > 0.02;
 
@@ -106,7 +116,7 @@ export class Flashlight {
     this.beam.visible = this.power > 0.02;
     const u = this.beamMat.uniforms;
     (u.uColor.value as THREE.Color).copy(SPILL).lerp(this.scanTint, this.scanBlend);
-    u.uOpacity.value = (0.42 + this.scanBlend * 0.15) * this.power;
+    u.uOpacity.value = (0.42 + this.scanBlend * 0.15) * this.power * (0.35 + 0.65 * flick);
     u.uTime.value = t;
     u.uScan.value = this.scanBlend;
   }

@@ -121,7 +121,8 @@ export class Evidence {
   // Per frame: crew vitals (E1) are read with the BIO sweep on a person
   // ---------------------------------------------------------------------------
 
-  update(dt: number): void {
+  update(rawDt: number): void {
+    const dt = rawDt * this.g.interference.scanFactor;
     const g = this.g;
     const s = this.s;
     const p = g.player.position;

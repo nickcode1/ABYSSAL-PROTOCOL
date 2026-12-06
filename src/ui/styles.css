@@ -2243,3 +2243,23 @@ kbd {
 .ev-legend {
   color: var(--dim);
 }
+
+/* ---- Interference: the scanner chip stutters in a strong field ---- */
+#scan-mode.noisy {
+  animation: scan-noise 0.9s steps(1) infinite;
+}
+#scan-mode.noisy::after {
+  content: 'NOISE';
+  position: absolute;
+  top: 100%;
+  left: 0;
+  margin-top: calc(var(--px) * 9);
+  font: calc(var(--px) * 7) / 1 var(--pixel);
+  color: var(--amber-hi);
+}
+@keyframes scan-noise {
+  0%, 60%, 100% { opacity: 1; transform: none; }
+  20% { opacity: 0.45; transform: translateX(var(--px)); }
+  40% { opacity: 0.8; transform: translateX(calc(var(--px) * -1)); }
+  80% { opacity: 0.3; }
+}

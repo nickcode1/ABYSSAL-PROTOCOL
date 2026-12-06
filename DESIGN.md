@@ -114,7 +114,7 @@ Draft evidence types:
 - Dangerous areas are **reachable early but costly**: hazards drain O₂ and suit integrity or impair the senses until the player has the right gear.
 - Gear is upgraded at **one fabricator from salvage** (a single resource), a handful of upgrades only (pressure/O₂, heat, filtration, shielding). No crafting tree. **Proposal** on scope.
 - Depth and damage degrade perception: shorter lamp reach in silt, breathing and hull audio, visor and minimap static, harder return routes.
-- **Interference field** (Planned, engine hook): a reusable zone that flickers the lamp, adds minimap static and scanner noise, and drains by distance. It serves the reactor wing, AI spoofing and resonance anomalies.
+- **Interference field** (Built, M5 step 7, `systems/Interference.ts`): a reusable zone that flickers the lamp, adds minimap static and scanner noise, and drains by distance. It serves the reactor wing, AI spoofing and resonance anomalies.
 - **Suit breach** (Proposal): you still wake at the last checkpoint, but drop the samples and evidence carried in that zone, so going back has a cost.
 - **Reactor wing** (Planned, future): radiation ticks and lamp flicker by proximity, gated by shielding.
 

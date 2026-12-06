@@ -211,7 +211,7 @@ export class Research {
     const samples = e.samples ?? 1;
     const known = this.g.databank.has(e.id);
     const done = this.doneThisRun(t);
-    const name = known || done ? esc(e.title) : samples > 1 ? `FRAGMENT ${this.fragments(e)}/${samples}` : 'UNKNOWN';
+    const name = esc(this.g.interference.garble(known || done ? e.title : samples > 1 ? `FRAGMENT ${this.fragments(e)}/${samples}` : 'UNKNOWN'));
     const pct = Math.min(100, ((this.progress.get(t.id) ?? 0) / (e.scanTime ?? 1.6)) * 100);
     const bar = this.scanningTarget === t || pct > 0 ? `<div class="prog"><i style="width:${pct.toFixed(0)}%"></i></div>` : '';
     const mark = done ? '✓' : '◇';

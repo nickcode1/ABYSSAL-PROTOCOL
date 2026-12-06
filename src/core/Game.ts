@@ -12,6 +12,7 @@ import { loadSettings, RESOLUTIONS, saveSettings } from '../state/Settings';
 import { Schedules } from '../story/Schedules';
 import { Story } from '../story/Story';
 import { Flashlight } from '../systems/Flashlight';
+import { Interference } from '../systems/Interference';
 import { Flora } from '../systems/Flora';
 import { Security } from '../systems/Security';
 import { Tether } from '../systems/Tether';
@@ -176,6 +177,8 @@ export class Game {
   scanMode: ScanMode = 'SIGNAL_LOGIC';
   /** Everything THERMAL_ENV can read: crew, consoles, vents, the core (crisis sources add more). */
   readonly thermal: ThermalSource[] = [];
+  /** WARDEN interference zones; strength at the diver drives lamp, minimap and scanner noise. */
+  readonly interference = new Interference();
   /** Debug only (`?debug&scanhold`): keep the scanner sweeping without a mouse, for screenshots. */
   private debugScanHold = false;
   checkpoint = new THREE.Vector3();
@@ -413,6 +416,7 @@ export class Game {
     this.schedules.refresh();
     this.wireState();
     this.registerThermal();
+    this.interference.registerWarden(this.station);
     this.registerNpcInteractions();
     // Testing shortcut: start in the Atrium with the scanner, as before the prologue existed.
     if (new URLSearchParams(location.search).has('skipprologue')) this.skipPrologue(atrium.spawns['P']);
@@ -461,6 +465,9 @@ export class Game {
           this.player.position.copy(this.checkpoint);
         }
       }
+      // ?interfere=0.8 drops an interference zone of that strength (radius 14) where the diver starts.
+      const inf = Number(params.get('interfere') ?? 0);
+      if (inf > 0) this.interference.add({ id: 'debug', pos: this.player.position.clone(), radius: 14, strength: Math.min(1, inf) });
     }
     const mode = SCAN_MODES.find((m) => m.id === this.scanMode)!;
     this.hud.setScanMode(mode.tag, mode.name);
@@ -908,9 +915,10 @@ export class Game {
       this.audio.setScanning(scanning);
       this.wasScanning = scanning;
     }
+    this.updateInterference(dt);
     this.flashlight.update(dt, t, this.player.position, this.player.aimDir, aim, scanning);
-    this.updateScan(dt, scanning);
-    this.research.update(dt, aim);
+    this.updateScan(dt * this.interference.scanFactor, scanning);
+    this.research.update(dt * this.interference.scanFactor, aim);
     const los = (a: THREE.Vector3, b: THREE.Vector3) => this.station.lineOfSight(a, b);
     const hand = this.player.position.clone().addScaledVector(this.player.aimDir, 0.5).setY(1.1);
     this.tether.update(dt, controlling && this.toolIndex === TOOL_TETHER && input.mousePressed(0), hand, this.player.aimDir, los);
@@ -984,6 +992,7 @@ export class Game {
       this.player.position,
       this.player.aimDir,
       this.npcs.filter((n) => this.state.metCrew.has(n.id)).map((n) => n.position),
+      this.interference.level,
     );
     this.hud.setHurt(this.player.hurtFlash * 0.6);
     this.hud.setCursor(input.screen.x, input.screen.y, scanning || weld.welding);
@@ -998,6 +1007,17 @@ export class Game {
       this.hud.setArea(chunk.name.toUpperCase());
       this.story.enterChunk(chunk);
     }
+  }
+
+  /** Interference field at the diver: lamp flicker, static crackle, HUD chip, optional O₂ drain. */
+  private updateInterference(dt: number): void {
+    const f = this.interference;
+    f.update(dt, this.player.position);
+    this.flashlight.interference = f.level;
+    this.hud.setInterference(f.level);
+    if (this.mode !== 'play' || f.level <= 0) return;
+    if (Math.random() < f.level * dt * 1.5) this.audio.zap(0.15 + f.level * 0.35);
+    if (f.drain > 0) this.player.oxygen = Math.max(0, this.player.oxygen - f.drain * dt);
   }
 
   /** Each wing has its own ambient: dark North until the breakers go in, a teal gloom outside. */
@@ -1146,7 +1166,7 @@ export class Game {
       .sort((a, b) => a.pos.distanceTo(p) - b.pos.distanceTo(p))
       .slice(0, 6);
     seen.forEach((s, i) => {
-      const t = s.temp();
+      const t = s.temp() + (Math.random() - 0.5) * this.interference.level * 40;
       const cls = t >= 60 ? 'hot' : t <= 10 ? 'cold' : '';
       this.hud.label(`thermal-${i}`, v.copy(s.pos).setY(s.pos.y + 1.2), `<span class="${cls}">${t.toFixed(t < 100 ? 1 : 0)}°C</span>`, 'thermal', cam);
     });
@@ -1263,7 +1283,7 @@ export class Game {
       else if (!isTarget && this.mode === 'play' && npc.position.distanceTo(this.player.position) < 4.5)
         hud.label(`name-${npc.id}`, v.copy(npc.position).setY(head), esc(this.state.metCrew.has(npc.id) ? CREW[npc.id].short : '???'), 'name', cam);
       if ((this.scanTagUntil.get(npc.id) ?? 0) > this.t) {
-        const hr = this.heartRate(npc.id);
+        const hr = this.heartRate(npc.id) + Math.round((Math.random() - 0.5) * this.interference.level * 50);
         const stress = hr > 115 ? 'HIGH' : hr > 100 ? 'ELEVATED' : 'MODERATE';
         const bio = this.story.evidence.bioReading(npc.id);
         hud.label(`scan-${npc.id}`, v.copy(npc.position).setY(0.2), `<b>${esc(CREW[npc.id].short.toUpperCase())}</b> · HR <span class="hi">${hr}</span> BPM<br/>STRESS ${stress} · ${bio ? `<span class="hi">${bio}</span>` : 'O₂ SAT 96%'}`, 'scan', cam);
