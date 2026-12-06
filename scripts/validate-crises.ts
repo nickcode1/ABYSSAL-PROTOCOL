@@ -1,0 +1,21 @@
+/**
+ * `npm run validate`: checks that every crisis is fair to diagnose (see
+ * src/crisis/validate.ts). Exits non-zero on any problem, so it can gate commits.
+ */
+import { SUSPECT_POOL } from '../src/data/crew';
+import { validateAll } from '../src/crisis/validate';
+
+const count = Number(process.argv[2] ?? 1000);
+const report = validateAll(count, SUSPECT_POOL);
+
+console.log(`Checked ${report.runs} seeded runs (${count} seeds × natural + every forced variant).`);
+console.log('Variant spread (incl. forced):', report.variants);
+console.log('Planted clue spread:', report.planted);
+if (report.problems.length) {
+  const byRule = new Map<string, number>();
+  for (const p of report.problems) byRule.set(p.rule, (byRule.get(p.rule) ?? 0) + 1);
+  console.error(`\n${report.problems.length} problem(s):`, Object.fromEntries(byRule));
+  for (const p of report.problems.slice(0, 20)) console.error(`  [${p.rule}]${p.seed !== undefined ? ` seed ${p.seed}` : ''}: ${p.detail}`);
+  process.exit(1);
+}
+console.log('\nAll crisis fairness rules pass.');

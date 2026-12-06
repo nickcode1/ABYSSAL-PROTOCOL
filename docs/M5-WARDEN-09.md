@@ -39,7 +39,7 @@ WARDEN-09 is the station's containment intelligence, installed to keep Project B
 | **Quarantine Lockdown** | Seal everyone in place until life support runs out. | E3 Signal spoofing · E6 Pressure oscillation · E1 Biometric anomaly | `LOCKDOWN` cipher plus a manual pressure-interlock override | Bulkheads cycle shut across the hub; O₂ drains in the Atrium. |
 | **Mimic Protocol** | Turn the crew on each other with imitated voices and doctored footage. | E4 Log tampering · E1 Biometric anomaly · E7 Tamper marks | `MIMIC` cipher plus exposing the forged transcript at a comms terminal | A crew member "confesses" to the blast over comms in a voice that is not theirs. |
 
-Each evidence type appears in two variants and is absent from one. Any two evidence types narrow the field, and the third confirms it.
+Three variants × 3 of 6 types leaves 9 slots for 6 types: **E1, E3 and E4 each appear in two variants**, while **E5, E6 and E7 are telltales** (each appears in only one, so a genuine find identifies the variant on its own). Telltales are kept fair two ways: (1) each telltale is a possible **planted** false positive in the other variants' runs, so a single telltale find can never be trusted alone; (2) telltale sources sit in the hardest, most dangerous places (step 4). `npm run validate` enforces both the planted guard and the rest of the fairness rules.
 
 ### 3.3 Where each evidence type is found (this crisis)
 
@@ -160,7 +160,7 @@ Each step leaves the game playable, and is verified by type-check, a quick play-
 | # | Step | Size | Depends on | Check |
 |---|---|---|---|---|
 | 1 | **Crisis framework**: types, seeding, `RunInfo` and save v2, debug `?crisis=` and seed readout in the debug dossier | M | — | Same seed gives the same crisis, variant and crew states after save/load. |
-| 2 | **Validation script** for evidence fairness | S | 1 | Runs over 500 seeds with no failures. |
+| 2 | **Validation script** for evidence fairness (`npm run validate`) | S | 1 | Runs over 1000 seeds (natural + every variant forced) with no failures. |
 | 3 | **Scanner modes** plus `THERMAL_ENV` visuals and HUD chip | M | 1 | Each mode shows its tint; thermal scannables react only in thermal mode. |
 | 4 | **Evidence sources** for E1, E3–E7 in the existing wings, registered from the seeded variant | L | 1, 3 | With `?debug`, each source reports found/true/planted; manual pass in every wing. |
 | 5 | **Evidence journal UI** with mark states and variant elimination | M | 4 | Marking evidence narrows the variant list correctly. |

@@ -10,6 +10,7 @@ Guidance for AI coding agents working in this repo.
 - `npm run dev`: dev server at http://localhost:5173
 - `npm run typecheck` (or `npx tsc --noEmit`): must pass before any commit
 - `npm run build`: type-check plus production build
+- `npm run validate`: crisis fairness rules over 1000 seeds (`src/crisis/validate.ts`); run it whenever crisis or evidence data changes
 
 ## Testing URL parameters
 - `?seed=123` fixed run · `?autostart` skip the title · `?skipprologue` start in the Atrium

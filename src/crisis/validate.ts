@@ -1,0 +1,127 @@
+import type { CrewId } from '../data/crew';
+import { seedCrisis, type CrisisOverride } from './seed';
+import type { CrisisDef, CrisisRun, EvidenceId } from './types';
+import { CRISES } from './warden';
+
+/**
+ * Fairness rules for the evidence system (docs/M5-WARDEN-09.md §3.3, §3.6).
+ * Pure checks, shared by `npm run validate` and anything else that wants them.
+ *
+ * Two kinds of rule:
+ * - **Design rules** on a crisis definition: variants are distinguishable, no
+ *   evidence type is decisive on its own, every type the crisis uses appears.
+ * - **Run rules** on one seeded run: the planted clue is a false positive that
+ *   can never complete a *different* variant, and the human layer is sane.
+ *
+ * Evidence *sources* (where each type can be found in the station) are added
+ * in step 4; the rules for them (≥2 findable sources per true type, in
+ * different wings) will be added here then.
+ */
+
+export interface Problem {
+  rule: string;
+  detail: string;
+}
+
+const key = (ev: readonly EvidenceId[]) => [...ev].sort().join('+');
+
+/** Variants whose evidence is fully contained in `positives`. */
+function matching(def: CrisisDef, positives: Set<EvidenceId>): string[] {
+  return def.variants.filter((v) => v.evidence.every((e) => positives.has(e))).map((v) => v.id);
+}
+
+/** Rules on a crisis definition (independent of any seed). */
+export function checkDefinition(def: CrisisDef): Problem[] {
+  const out: Problem[] = [];
+  const seen = new Map<string, string>();
+  for (const v of def.variants) {
+    if (new Set(v.evidence).size !== 3) out.push({ rule: 'three-distinct', detail: `${def.id}/${v.id} needs 3 distinct evidence types` });
+    for (const e of v.evidence) if (!def.evidence.includes(e)) out.push({ rule: 'evidence-in-crisis', detail: `${def.id}/${v.id} uses ${e}, which ${def.id} doesn't list` });
+    const k = key(v.evidence);
+    if (seen.has(k)) out.push({ rule: 'unique-combination', detail: `${def.id}/${v.id} and ${seen.get(k)} share ${k}` });
+    seen.set(k, v.id);
+  }
+  // Exactly one variant matches its own full evidence set (no variant's set contains another's).
+  for (const v of def.variants) {
+    const m = matching(def, new Set(v.evidence));
+    if (m.length !== 1) out.push({ rule: 'identifiable', detail: `${def.id}/${v.id}: its evidence also matches ${m.filter((x) => x !== v.id).join(', ')}` });
+  }
+  for (const e of def.evidence) {
+    const n = def.variants.filter((v) => v.evidence.includes(e)).length;
+    if (n === 0) out.push({ rule: 'evidence-used', detail: `${def.id}: ${e} is listed but no variant uses it` });
+    if (n === def.variants.length && def.variants.length > 1) out.push({ rule: 'not-decisive', detail: `${def.id}: ${e} is in every variant, so it rules nothing out` });
+  }
+  // Telltale evidence: with three variants of 3-of-6, some types appear in only one variant, so
+  // a single find would give the answer away. That is only fair if the same type can be the
+  // *planted* false positive in another variant's run, so one telltale find is never trustworthy
+  // on its own. (Step 4 also places telltale sources in the hardest, most dangerous spots.)
+  for (const e of def.evidence) {
+    const withE = def.variants.filter((v) => v.evidence.includes(e));
+    if (withE.length !== 1) continue;
+    const plantableElsewhere = def.variants.some((v) => !v.evidence.includes(e));
+    if (!plantableElsewhere) out.push({ rule: 'telltale-guarded', detail: `${def.id}: ${e} alone identifies ${withE[0].id} and can never be planted elsewhere` });
+  }
+  return out;
+}
+
+/** Evidence types that, if genuine, identify one variant on their own. */
+export function telltales(def: CrisisDef): EvidenceId[] {
+  return def.evidence.filter((e) => def.variants.filter((v) => v.evidence.includes(e)).length === 1);
+}
+
+/** Rules on one seeded run. */
+export function checkRun(run: CrisisRun): Problem[] {
+  const out: Problem[] = [];
+  const def = CRISES[run.crisis] as CrisisDef;
+  const v = def.variants.find((x) => x.id === run.variant);
+  if (!v) return [{ rule: 'variant-exists', detail: `${run.crisis}/${run.variant} is not a variant` }];
+  if (v.evidence.includes(run.planted)) out.push({ rule: 'planted-is-false', detail: `planted ${run.planted} is true evidence for ${v.id}` });
+  if (!def.evidence.includes(run.planted)) out.push({ rule: 'planted-in-crisis', detail: `planted ${run.planted} can never show in ${def.id}` });
+  // If the player trusts the planted clue, it must not complete a different variant (only the real one can fully match).
+  const positives = new Set<EvidenceId>([...v.evidence, run.planted]);
+  const m = matching(def, positives);
+  if (m.length !== 1 || m[0] !== v.id) out.push({ rule: 'planted-not-misleading', detail: `with planted ${run.planted}, evidence matches ${m.join(', ')}` });
+  const states = run.human.states;
+  if (states[run.human.actor]) out.push({ rule: 'actor-separate', detail: `actor ${run.human.actor} also has a crew state` });
+  const truthful = Object.values(states).filter((s) => s === 'truthful').length;
+  if (truthful < 2) out.push({ rule: 'two-truthful', detail: `only ${truthful} truthful crew` });
+  return out;
+}
+
+export interface Report {
+  runs: number;
+  problems: (Problem & { seed?: number })[];
+  variants: Record<string, number>;
+  planted: Record<string, number>;
+}
+
+/** Check every crisis definition, then `count` seeded runs (all actors, every forced variant too). */
+export function validateAll(count: number, actors: CrewId[]): Report {
+  const report: Report = { runs: 0, problems: [], variants: {}, planted: {} };
+  for (const def of Object.values(CRISES)) for (const p of checkDefinition(def as CrisisDef)) report.problems.push(p);
+  const plantedSeen = new Set<string>();
+  const tally = (run: CrisisRun, seed: number, override: CrisisOverride | null) => {
+    report.runs++;
+    report.variants[run.variant] = (report.variants[run.variant] ?? 0) + 1;
+    report.planted[`${run.variant}:${run.planted}`] = (report.planted[`${run.variant}:${run.planted}`] ?? 0) + 1;
+    plantedSeen.add(`${run.crisis}:${run.planted}`);
+    for (const p of checkRun(run)) report.problems.push({ ...p, seed });
+    if (JSON.stringify(run) !== JSON.stringify(seedCrisis(seed, run.human.actor, override)))
+      report.problems.push({ rule: 'deterministic', detail: 'same seed, different run', seed });
+  };
+  // Every seed naturally, then with each variant forced, so rare combinations are covered too.
+  for (let seed = 1; seed <= count; seed++) {
+    const actor = actors[seed % actors.length];
+    tally(seedCrisis(seed, actor), seed, null);
+    for (const def of Object.values(CRISES))
+      for (const v of def.variants) {
+        const o: CrisisOverride = { crisis: def.id, variant: v.id };
+        tally(seedCrisis(seed, actor, o), seed, o);
+      }
+  }
+  // Every telltale type must actually turn up as a planted clue somewhere.
+  for (const def of Object.values(CRISES))
+    for (const e of telltales(def as CrisisDef))
+      if (!plantedSeen.has(`${def.id}:${e}`)) report.problems.push({ rule: 'telltale-planted', detail: `${def.id}: telltale ${e} was never planted in ${count} seeds` });
+  return report;
+}
