@@ -39,6 +39,7 @@ A top-down isometric survival mystery aboard **Station Erebus-9**, 6,000 m down 
 | Scanner as research PDA | Targeted scans of anything interesting write entries to a persistent **Databank** (the codex); interesting targets can be dangerous to scan. See `docs/M5-WARDEN-09.md` §3.9. |
 | Hostile actor | Never intends the disaster: their own agenda sets it off by accident. In WARDEN runs the charge is planted by them or by Bram under WARDEN's control (seeded). |
 | Timers | No real-time clock ends the game. Escalation is event-driven (`GameState.advanceStage`). |
+| Threats | Mostly **evade, outsmart, stun**: fear comes from a few dangerous things you read and avoid. Small creatures can be fought, Subnautica-style; nothing big can. No guns. The same baseline threats appear in every run, and a crisis changes how they behave, never which ones exist. See §6. |
 
 ---
 
@@ -120,7 +121,58 @@ Draft evidence types:
 
 ---
 
-## 6. Lore (Proposal, except where marked Decided)
+## 6. Threats (Decided)
+
+Vance is a salvage diver, not a soldier. Fear comes from a few dangerous things that you read, avoid and outsmart; his tools are his defence.
+
+### 6.1 Rules
+
+- **Mostly evade, outsmart, stun.** Most threats cannot be killed. You avoid them, distract them, seal them out, stun them, or disable them.
+- **Small creatures can be fought** (Subnautica-style): a lone scavenger or crawler can be driven off or killed with a close-range tool strike. Nothing large ever can. **No guns**, and no harpoon or rivet gun as a weapon.
+- **Few and dangerous.** Threats are sparse and a hit hurts: suit integrity, a cracked visor (narrowed vision until patched). Nothing kills outright; a full breach wakes you at the last checkpoint.
+- **Telegraphed by light and sound.** A spotlight cone under a door before you hear treads, a thud in the ceiling vents, static on the visor, blips on the minimap tracker.
+- **Every threat reads in at least one scanner mode**, so scanning is how you survive as well as how you investigate.
+- **Pressure follows escalation** (hub stage and crisis beats): early wings stay quiet enough to investigate.
+- **Crew are never combat enemies.** Infected, frightened or desperate crew barricade, threaten and shove; you resolve it by talking, trust, evidence, a stun, treatment or another route. They stay suspects, witnesses and passengers.
+
+### 6.2 No giveaway enemies
+
+- **The same baseline threats in every run**, justified by the Bay 04 breach at 6,000 m. A crisis changes how they behave, never which enemies exist.
+- **Behaviour clues are evidence sources.** A behavioural tell (spoofed packets on a drone, crawlers clustering on a warm duct) maps onto an evidence type in the matrix (§4.2), is seeded like any other source, and passes `npm run validate`: it appears in at least two crises, true sources sit in two wings, and it can be planted. Behaviour that maps to no evidence type is atmosphere and proves nothing.
+- **Overlapping symptoms.** Every strange event has at least two plausible explanations until scanned. A welded door: a survivor hiding, an infected crew member, or a lockdown. A hostile crew member: infected, fed spoofed comms, or protecting a fragment. Flicker and static: blast damage, a reactor leak, or a resonance field.
+- **WARDEN-09 is a baseline voice.** It is installed in every run (it was put there to contain Bathys) and speaks on the PA in all of them: in WARDEN runs it is the cause; in others it enforces a real quarantine, glitches, or is frightened. Its presence proves nothing; its packets and logs (E3, E4) do. *The current build's WARDEN lines are WARDEN-run only and must be rewritten as baseline when the Pathogen crisis is built.*
+- **The Apex Organism is never clearly seen before the diagnosis is locked.** Before that it shows only through shared symptoms (fauna fleeing, vents rattling, unreliable crew reports) and scanner readings that another crisis also produces. Huge shapes outside the glass are a baseline in every run.
+
+### 6.3 Baseline threats
+
+| Threat | In every run | How a crisis changes it (each change is an evidence source) |
+|---|---|---|
+| **Hazard-lockdown drones** | The station's maintenance and security units enter lockdown when hull pressure drops: they patrol dark wings with sweeping spotlights and treat an unregistered contractor as an intruder. (The North Wing security is the first instance.) | WARDEN: spoofed command packets (E3). Elsewhere: clean lockdown logic. |
+| **Trench fauna** | Scavengers and crawlers washed in through flooded locks and breached ballast. Some are drawn to light, heat or movement; some are light-shy (like the vines), so the lamp is never a simple on/off. The small ones can be fought. | Clustering, disorientation or flight, read under THERMAL or BIO. |
+| **Crew under strain** | Barricades, hoarding, refusals, standoffs. | Pathogen: vitals anomaly (E1). WARDEN: believes a spoofed message. Resonance: protecting a fragment. |
+| **WARDEN-09's voice** | On the PA in every run. | Cause or bystander, read through E3 and E4. |
+
+### 6.4 Tools against threats
+
+| Tool | Against threats |
+|---|---|
+| **Lamp** | Off to slip past drones. On to drive off light-shy fauna, but it draws the light-hungry ones. |
+| **Welder** | Weld a door shut behind you. Close-range stun discharge that spikes the heat needle (overheating locks the welder out); kills a small creature. |
+| **Mag-tether** | Rip the battery out of a drone (disables it for good and leaves a power cell). Pull crates into a threat's path. Yank yourself clear. |
+| **Scanner** | Read what a threat is before committing; the readings are evidence. |
+| **Pinger** | A throwable acoustic decoy made at the fabricator: draws drones and fauna away; in Resonance runs it also maps anomalies (the S.T.A.L.K.E.R. bolt). |
+
+Ripping a drone's battery out is the earned "win": permanent, risky (you must get close), and it never touches the crew.
+
+### 6.5 Build order
+
+1. **M5 (WARDEN-09):** hazard-lockdown drones, generalising `systems/Security.ts` into a shared sense model (sight cone, light, noise, heat); tether battery-rip and welder stun; WARDEN wakes a patrol at beat 3 and turns drones (and hijacked fabrication arms) on you in the finale. The pinger is a fabricator recipe (step 9).
+2. **Baseline threats milestone, before Pathogen:** fauna on the same sense model (including small, fightable ones), crew standoffs and treatment, the cracked visor, the minimap tracker, WARDEN as a baseline voice, and cross-crisis checks in the validator.
+3. **Apex Organism:** the stalker AI, built on the same sense model and validator.
+
+---
+
+## 7. Lore (Proposal, except where marked Decided)
 
 Lore is **layered and optional**: never required to diagnose, always rewarding to find.
 
@@ -131,7 +183,7 @@ Lore is **layered and optional**: never required to diagnose, always rewarding t
 
 ---
 
-## 7. Finale (Proposal)
+## 8. Finale (Proposal)
 
 1. **Commit**: lock a diagnosis in the dossier. The game does not tell you if it is right.
 2. **Build**: gather 2–3 components from different wings and fabricate the countermeasure.
@@ -144,7 +196,7 @@ Lore is **layered and optional**: never required to diagnose, always rewarding t
 
 ---
 
-## 8. What already exists and how it maps
+## 9. What already exists and how it maps
 
 | Built system | Becomes |
 |---|---|
@@ -158,7 +210,7 @@ Lore is **layered and optional**: never required to diagnose, always rewarding t
 
 ---
 
-## 9. Suspense and variety (Proposal)
+## 10. Suspense and variety (Proposal)
 
 - **Overlapping evidence:** early clues never single out a crisis.
 - **One planted clue per run:** the hostile actor plants one false piece of evidence, detectable as planted on close inspection (residue too fresh, a timestamp in the wrong format). This rewards care and punishes snap judgements.
@@ -170,13 +222,14 @@ Lore is **layered and optional**: never required to diagnose, always rewarding t
 
 ---
 
-## 10. Roadmap
+## 11. Roadmap
 
 1. ✅ Engine, wings, saboteur mystery, endgame (M1–M4).
 2. ✅ Art direction and the Docking Bay 04 prologue.
 3. ✅ Art pass: clean image, orthographic camera, lighting, ink outlines, characters, clutter, windows.
-4. ▶ **WARDEN-09 vertical slice**: crisis framework, evidence matrix and journal, `THERMAL_ENV`, scattered crew, interference field, decryption spike, finale set piece, endings. (Milestone plan to follow.)
-5. Trench Pathogen.
-6. Trench Resonance.
-7. Apex Organism.
-8. Reactor wing, cross-run codex, desktop build.
+4. ▶ **WARDEN-09 vertical slice**: crisis framework, evidence matrix and journal, `THERMAL_ENV`, scattered crew, interference field, hazard-lockdown drones, decryption spike, finale set piece, endings. Plan: `docs/M5-WARDEN-09.md`.
+5. Baseline threats: trench fauna, crew standoffs and treatment, cracked visor, minimap tracker, WARDEN as a baseline voice (§6.5).
+6. Trench Pathogen.
+7. Trench Resonance.
+8. Apex Organism.
+9. Reactor wing, cross-run codex, desktop build.

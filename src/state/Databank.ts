@@ -1,5 +1,5 @@
 /**
- * Persistent research Databank (the cross-run codex, DESIGN.md §6).
+ * Persistent research Databank (the cross-run codex, DESIGN.md §7).
  *
  * Lives in its own localStorage key, separate from the single run save, so
  * NEW DIVE clears the run but keeps everything Vance has ever catalogued.
