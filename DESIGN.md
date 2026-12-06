@@ -36,6 +36,8 @@ A top-down isometric survival mystery aboard **Station Erebus-9**, 6,000 m down 
 | Mystery model | Phasmophobia-style diagnosis of one seeded crisis per run, replacing a pure traitor vote. |
 | First crisis | **WARDEN-09 AI**, built end to end before any other crisis, with three variants: Containment Scuttle, Quarantine Lockdown, Mimic Protocol. |
 | Lore across runs | A lore codex persists between runs. |
+| Scanner as research PDA | Targeted scans of anything interesting write entries to a persistent **Databank** (the codex); interesting targets can be dangerous to scan. See `docs/M5-WARDEN-09.md` §3.9. |
+| Hostile actor | Never intends the disaster: their own agenda sets it off by accident. In WARDEN runs the charge is planted by them or by Bram under WARDEN's control (seeded). |
 | Timers | No real-time clock ends the game. Escalation is event-driven (`GameState.advanceStage`). |
 
 ---
