@@ -55,6 +55,11 @@ export class Station {
     return true;
   }
 
+  /** Is the world point `p` inside a sight-blocking cell (wall, door, vine)? */
+  solidAt(p: THREE.Vector3): boolean {
+    return this.blocksSight(Math.round(p.x / CELL), Math.round(p.z / CELL));
+  }
+
   /** Solid for sight: walls, doors, vines. Glass, water and pits don't block it. */
   private blocksSight(c: number, r: number): boolean {
     for (const l of this.levels) {

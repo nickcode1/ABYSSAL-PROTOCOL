@@ -481,7 +481,36 @@ export class Fauna implements Listener {
     return this.schools.some((s) => s.members.some((m) => m.alive && near(m.pos))) || this.nests.some((n) => n.pods.some((p) => p.alive && near(p.pos)));
   }
 
-  /** Kill a thermopod (welder on a flipped one now; the harpoon in step 4b). */
+  /**
+   * A harpoon bolt at `p`: kills a vitrel (its school scatters) or a flipped
+   * thermopod; glances off an upright one. Null if nothing is there.
+   */
+  harpoonHit(p: THREE.Vector3): 'kill' | 'glance' | null {
+    for (const s of this.schools)
+      for (const m of s.members) {
+        if (!m.alive || Math.hypot(m.pos.x - p.x, m.pos.z - p.z) > 0.45) continue;
+        this.killMember(m);
+        if (this.alive(s)) {
+          const away = s.center.clone().sub(p).setY(0);
+          if (away.lengthSq() < 1e-4) away.set(1, 0, 0);
+          s.mode = 'scatter';
+          s.chase = false;
+          s.goal = s.center.clone().addScaledVector(away.normalize(), 5);
+          s.interest = T.scatter;
+        }
+        return 'kill';
+      }
+    for (const n of this.nests)
+      for (const pod of n.pods) {
+        if (!pod.alive || Math.hypot(pod.pos.x - p.x, pod.pos.z - p.z) > 0.5) continue;
+        if (pod.mode !== 'flipped') return 'glance';
+        this.killPod(pod);
+        return 'kill';
+      }
+    return null;
+  }
+
+  /** Kill a thermopod (a welder discharge or a harpoon bolt into a flipped one). */
   killPod(p: Thermopod): void {
     p.alive = false;
     p.mesh.visible = false;

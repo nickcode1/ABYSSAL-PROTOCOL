@@ -16,6 +16,7 @@ import { Interference } from '../systems/Interference';
 import { Flora } from '../systems/Flora';
 import { Drones } from '../systems/Drones';
 import { Senses } from '../systems/Senses';
+import { HAUL_MAX, HAUL_SPEED, HAUL_STOP, Harpoon } from '../systems/Harpoon';
 import { Fauna } from '../systems/Fauna';
 import { THERMO_TUNE, VITREL_TUNE } from '../data/fauna';
 import { Security } from '../systems/Security';
@@ -51,8 +52,9 @@ export type Mode = 'title' | 'intro' | 'play' | 'dialogue' | 'terminal' | 'dossi
 export const TOOL_SCANNER = 0;
 export const TOOL_WELDER = 1;
 export const TOOL_TETHER = 2;
+export const TOOL_HARPOON = 3;
 /** Passive: shown in the slot row, never equipped. */
-export const TOOL_SUIT = 3;
+export const TOOL_SUIT = 4;
 
 /** O₂ per second while you're out in the open trench. */
 const EXTERIOR_DRAIN = 2.6;
@@ -144,6 +146,8 @@ export class Game {
   readonly drones: Drones;
   /** Trench fauna (M6): vitrels in the trench and the dock's water. */
   readonly fauna: Fauna;
+  /** The harpoon (M6 step 4b): kills small creatures, hauls the diver to walls. */
+  readonly harpoon: Harpoon;
   /** Shared hearing bus: footsteps, dashes, welding and pingers reach every listener (drones, fauna). */
   readonly senses = new Senses();
   readonly security: Security;
@@ -159,6 +163,7 @@ export class Game {
     { name: 'SCANNER', icon: 'scanner', owned: false },
     { name: 'ARC WELDER', icon: 'welder', owned: false },
     { name: 'MAG-TETHER', icon: 'tether', owned: false },
+    { name: 'HARPOON', icon: 'harpoon', owned: false },
     { name: 'HYDRO-SUIT', icon: 'suit', owned: false, passive: true },
   ];
 
@@ -372,6 +377,7 @@ export class Game {
     this.welder = new Welder(this.scene);
     this.flora = new Flora(this.station, this.scene);
     this.tether = new Tether(this.scene);
+    this.harpoon = new Harpoon(this.scene);
     this.drones = new Drones(this.scene, this.station.collision, this.lights.sources);
     this.senses.register(this.drones);
     this.fauna = new Fauna(this.scene, this.station, () => this.state.run.seed, (id) => this.state.has(`fauna_dead:${id}`));
@@ -385,6 +391,7 @@ export class Game {
       this.hazards.resize(ih);
       this.flora.resize(ih);
       this.tether.resize(ih);
+      this.harpoon.resize(ih);
       this.drones.resize(ih);
       this.fauna.resize(ih);
       this.hud.setViewport(iw * scale, ih * scale);
@@ -548,6 +555,24 @@ export class Game {
             this.player.aimDir.copy(dir);
           }
           this.welderStun();
+        });
+      // ?fireharpoon=N equips the harpoon and fires it along the current aim after N seconds (pair with &aimat).
+      // &harpoonpod aims it at the nearest thermopod instead (flipped ones first).
+      const fh = Number(params.get('fireharpoon') ?? 0);
+      if (fh > 0)
+        this.after(fh, () => {
+          this.tools[TOOL_HARPOON].owned = true;
+          this.equip(TOOL_HARPOON);
+          if (params.has('harpoonpod')) {
+            const p = this.player.position;
+            const pods = this.fauna.nests.flatMap((n) => n.pods).filter((x) => x.alive);
+            const pick = [...pods].sort((a, b) => Number(b.mode === 'flipped') - Number(a.mode === 'flipped') || a.pos.distanceTo(p) - b.pos.distanceTo(p))[0];
+            if (pick) {
+              this.debugAim = null;
+              this.player.aimDir.copy(pick.pos.clone().sub(p).setY(0).normalize());
+            }
+          }
+          this.harpoon.fire(this.player.position.clone().addScaledVector(this.player.aimDir, 0.5).setY(1.1), this.player.aimDir);
         });
       // ?fire=a,b sets flags *with* their flag events (unlike ?flags), so story reactions run: e.g. fire=spike_parts_2.
       const fire = params.get('fire');
@@ -807,6 +832,25 @@ export class Game {
       this.state.chronicle.record('hazard', 'Bitten by vitrels', { recklessness: 1 }, { once: 'vitrel_nip' });
     };
     this.fauna.onKill = (v) => this.state.setFlag(`fauna_dead:${v.id}`);
+    this.harpoon.onFire = () => {
+      this.audio.tetherFire();
+      this.rig.shake(0.12);
+      this.senses.noise(this.player.position, 'harpoon');
+    };
+    this.harpoon.onBite = (at) => {
+      this.audio.tetherLatch();
+      this.senses.noise(at, 'harpoon');
+      if (this.state.setFlag('hint_harpoon_haul')) this.state.toast('The bolt bit — the line hauls you across. Anything solid in the way stops you short.', 'info');
+    };
+    this.harpoon.onKill = () => {
+      this.audio.nip();
+      this.state.chronicle.record('hazard', 'Harpooned a trench creature', { recklessness: 1 }, { once: 'harpoon_kill' });
+    };
+    this.harpoon.onGlance = () => this.audio.beep(320, 0.06, 0.06, 'square');
+    this.harpoon.onMiss = () => this.audio.beep(220, 0.08, 0.05, 'square');
+    this.harpoon.onReady = () => {
+      if (this.toolIndex === TOOL_HARPOON) this.audio.beep(900, 0.03, 0.04, 'square');
+    };
     this.fauna.onPodKill = (p) => {
       this.state.setFlag(`fauna_dead:${p.id}`);
       this.state.chronicle.record('hazard', 'Killed a flipped thermopod', { recklessness: 1 }, { once: 'thermopod_kill' });
@@ -1046,6 +1090,9 @@ export class Game {
     const los = (a: THREE.Vector3, b: THREE.Vector3) => this.station.lineOfSight(a, b);
     const hand = this.player.position.clone().addScaledVector(this.player.aimDir, 0.5).setY(1.1);
     this.tether.update(dt, controlling && this.toolIndex === TOOL_TETHER && input.mousePressed(0), hand, this.player.aimDir, los);
+    if (controlling && this.toolIndex === TOOL_HARPOON && input.mousePressed(0) && !this.harpoon.fire(hand, this.player.aimDir) && this.harpoon.state === 'reload') this.audio.deny();
+    this.harpoon.update(dt, hand, { solid: (p) => this.station.solidAt(p), hit: (p) => this.harpoonHit(p) });
+    this.updateHaul(dt);
     const weld = this.welder.update(dt, t, controlling && this.toolIndex === TOOL_WELDER, lmb && this.toolIndex === TOOL_WELDER, this.player.position, this.player.aimDir);
     if (weld.welding || this.wasWelding) this.audio.setWelding(weld.welding, weld.inZone);
     this.wasWelding = weld.welding;
@@ -1148,6 +1195,40 @@ export class Game {
       this.hud.setArea(chunk.name.toUpperCase());
       this.story.enterChunk(chunk);
     }
+  }
+
+  /** What a harpoon bolt hits at `p`: small creatures die; armour, drones and people only deflect it. */
+  private harpoonHit(p: THREE.Vector3): 'kill' | 'glance' | null {
+    const f = this.fauna.harpoonHit(p);
+    if (f) return f;
+    const near = (q: THREE.Vector3, r: number) => Math.hypot(q.x - p.x, q.z - p.z) < r;
+    if (this.drones.list.some((d) => d.mode !== 'dead' && near(d.pos, 0.6))) return 'glance';
+    if (this.npcs.some((n) => n.model.root.visible && near(n.position, 0.45))) return 'glance';
+    return null;
+  }
+
+  /**
+   * The harpoon's haul: drag the diver toward where the bolt bit, through
+   * normal collision, so it stops at anything solid in the way (a sealed
+   * door, a pit's edge) instead of skipping it.
+   */
+  private updateHaul(dt: number): void {
+    const h = this.harpoon;
+    if (!h.hauling) return;
+    const p = this.player.position;
+    const dx = h.anchor.x - p.x;
+    const dz = h.anchor.z - p.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist <= HAUL_STOP || h.haulT > HAUL_MAX || this.mode !== 'play') return h.release();
+    const step = Math.min(dist - HAUL_STOP + 0.01, HAUL_SPEED * dt);
+    const before = p.clone();
+    p.x += (dx / dist) * step;
+    p.z += (dz / dist) * step;
+    this.station.collision.resolve(p, this.player.radius);
+    this.player.velocity.set(0, 0, 0);
+    const moved = ((p.x - before.x) * dx + (p.z - before.z) * dz) / dist;
+    // Blocked (something solid between you and the bolt): the line goes slack.
+    if (moved < step * 0.3) h.release();
   }
 
   /**
@@ -1269,7 +1350,7 @@ export class Game {
   private handleToolKeys(): void {
     const input = this.input;
     let want = -1;
-    for (let i = 0; i < 4; i++) if (input.wasPressed(`Digit${i + 1}`)) want = i;
+    for (let i = 0; i < this.tools.length; i++) if (input.wasPressed(`Digit${i + 1}`)) want = i;
     // Right click is the quick-draw for the Diagnostic Scanner.
     if (input.mousePressed(2)) want = TOOL_SCANNER;
     const wheel = input.consumeWheel();
@@ -1477,7 +1558,7 @@ export class Game {
     this.story.prologue.labels((id, pos, html, cls) => hud.label(id, v.copy(pos), html, cls, cam));
     if (this.mode === 'play') this.research.labels((id, pos, html, cls) => hud.label(id, v.copy(pos), html, cls, cam));
     if (this.mode === 'play' && this.state.debug) this.story.evidence.debugLabels((id, pos, html, cls) => hud.label(id, v.copy(pos), html, cls, cam));
-    if (this.mode === 'play' && this.state.debug) hud.label('warden-dbg', v.copy(this.player.position).setY(3.4), `<span>WARDEN ${esc(this.story.warden.debugReadout())} · ${esc(this.story.finale.debugReadout())}<br>${esc(this.fauna.debugReadout())}</span>`, 'research', cam);
+    if (this.mode === 'play' && this.state.debug) hud.label('warden-dbg', v.copy(this.player.position).setY(3.4), `<span>WARDEN ${esc(this.story.warden.debugReadout())} · ${esc(this.story.finale.debugReadout())}<br>${esc(this.fauna.debugReadout())} · harpoon ${this.harpoon.state}/${this.harpoon.last} aim ${this.player.aimDir.x.toFixed(2)},${this.player.aimDir.z.toFixed(2)} @${this.currentChunk ? this.station.localCell(this.currentChunk, this.player.position).join(',') : '?'}</span>`, 'research', cam);
 
     // Welder: gauge on the active target, small markers on nearby weld points.
     if (this.toolIndex === TOOL_WELDER && this.mode === 'play') {

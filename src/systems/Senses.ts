@@ -34,6 +34,8 @@ export const NOISE = {
   weld: 6,
   /** A welder discharge. */
   zap: 8,
+  /** The harpoon's gas charge, and its bolt biting into a wall. */
+  harpoon: 6,
 } as const;
 
 export type NoiseKind = keyof typeof NOISE;

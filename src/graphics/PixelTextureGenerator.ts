@@ -1108,7 +1108,7 @@ export const PixelTextureGenerator = {
   },
 
   /** 16×16 tool / HUD icons as data URLs. */
-  icon(name: 'scanner' | 'welder' | 'tether' | 'suit' | 'lock' | 'cursor' | 'cursorScan' | 'heart' | 'lamp' | 'o2' | 'dossier'): string {
+  icon(name: 'scanner' | 'welder' | 'tether' | 'harpoon' | 'suit' | 'lock' | 'cursor' | 'cursorScan' | 'heart' | 'lamp' | 'o2' | 'dossier'): string {
     const p = new PixelCanvas(16);
     const c = PAL;
     switch (name) {
@@ -1124,6 +1124,11 @@ export const PixelTextureGenerator = {
       case 'tether':
         p.rect(3, 4, 3, 9, c.red).rect(10, 4, 3, 9, c.red).rect(3, 11, 10, 3, c.red).box(3, 4, 10, 10, c.ink);
         p.rect(3, 4, 3, 2, c.steel5).rect(10, 4, 3, 2, c.steel5);
+        break;
+      case 'harpoon':
+        // Gas bottle and stock, a long barrel, a barbed bolt tip.
+        p.rect(1, 9, 3, 4, c.amber1).box(1, 9, 3, 4, c.ink).rect(4, 9, 5, 3, c.steel3).box(4, 9, 5, 3, c.ink).rect(5, 12, 2, 2, c.steel2);
+        p.rect(9, 10, 4, 1, c.steel4).px(13, 10, c.white).px(14, 10, c.white).px(13, 9, c.steel5).px(13, 11, c.steel5).px(15, 10, c.teal3);
         break;
       case 'suit':
         p.rect(4, 2, 8, 7, '#d6dde3').rect(6, 4, 4, 3, c.teal1).rect(3, 9, 10, 6, c.amber1).box(4, 2, 8, 7, c.ink);

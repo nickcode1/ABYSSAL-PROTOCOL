@@ -62,6 +62,7 @@ A new tool: a compressed-gas bolt on a line, found in the dive locker next to th
 - **Against solid surfaces**: the bolt bites and the line hauls Vance across to the impact point: crossing water, closing distance, escaping a school. Collision still applies along the haul, so it can't skip a sealed door, a pit or a gated route.
 - **Cost**: a short reload, and the line is loud (drones and fauna hear the shot and the haul).
 - It sits in the tool row as slot 4, after the tether (the tether keeps magnets, plates and drones; the harpoon is for flesh and walls).
+- **Built (step 4b):** `systems/Harpoon.ts`. A rack hangs on the dive-locker wall beside the suit (`has_harpoon`; the bench spare is dropped, since the rack shares the suit's locker and can't be missed). The bolt flies 32 m/s out to 14 m (7 cells). Hits within reach of a vitrel or a flipped thermopod kill it (`fauna_dead:` flags as usual). Upright thermopods, drones and crew deflect it. A bolt that reaches a solid cell (wall, door, rock) bites, and the line hauls Vance at 13 m/s, stopping 0.9 m short. The haul runs through normal collision and goes slack if blocked (glass, a pit's edge, deep water, a closed door between), so it can't skip anything. It crosses open floor and shallow water; deep water and the moon pool stop it like a pit. 1.1 s reload. The shot and the bite are harpoon-loud (6) on the `Senses` bus. Debug: `&fireharpoon=N` equips and fires along the aim (`&aimat`, or `&harpoonpod` for the nearest thermopod); the debug tag shows `harpoon <state>/<last result>`.
 - **Spawning**: seeded per run in their habitats, topped up on escalation beats (hub stage), never respawning in a room you are standing in. Each type has a Databank entry; scanning a live one is a risky research target.
 - **No giveaways**: both types exist in every run. A crisis may change how they behave (§3.6), never whether they appear.
 
@@ -125,7 +126,7 @@ WARDEN is installed in every run (it was put there to contain Bathys), so it mus
 | `data/wardenLines.ts`, `story/Warden.ts` | Role-aware lines (`cause` / `bystander`). |
 | `crisis/validate.ts` | threat-baseline, tell-shared, tell-is-evidence. |
 | `crisis/sources.ts` | Fauna tells registered as evidence sources. |
-| `story/Spike.ts` (bench) | Med-pack recipe (and a spare harpoon if the dive-locker one was missed). |
+| `story/Spike.ts` (bench) | Med-pack recipe. |
 | `data/databank.ts` | Vitrel and thermopod entries (scientific and common names). |
 
 ---
@@ -138,7 +139,7 @@ WARDEN is installed in every run (it was put there to contain Bathys), so it mus
 | 2 | ✅ **Threat registry and validator rules** | S | — | `npm run validate` passes with the new rules; a deliberately crisis-only threat fails it. |
 | 3 | ✅ **Vitrels**: schools, light attraction, nips, heat weakness (welder kills the burst), Databank | M | 1 | Lamp off and still loses them; a pinger pulls them; one discharge kills the school in its burst. |
 | 4 | ✅ **Thermopods**: warm clustering, beam aversion, flipping under a held beam, heat immunity, blocking, bites in the dark, Databank | M | 1 | Lit aside from a corridor; held beam flips one; welder does nothing to it; bite only when unlit; cluster reads hot in THERMAL. |
-| 4b | **Harpoon**: dive-locker pickup, bolt, creature kills (glances off upright thermopods), surface haul with collision, reload, noise | M | 3, 4 | Kills a vitrel and a flipped thermopod; hauls across open floor and water; never through a sealed door or pit. |
+| 4b | ✅ **Harpoon**: dive-locker pickup, bolt, creature kills (glances off upright thermopods), surface haul with collision, reload, noise | M | 3, 4 | Kills a vitrel and a flipped thermopod; hauls across open floor and water; never through a sealed door or pit. |
 | 5 | **Pressure scaling** by hub stage and beats | S | 3, 4 | Stage 0 quiet; caps rise with stage; nothing spawns in your room. |
 | 6 | **Cracked visor**: overlay, narrowed light, two stages, patch | S | — | Hits crack it; patch restores; survives save/load. |
 | 7 | **Minimap tracker**: earned at sonar, blips, interference lies | S | 3 | Moving things blip, still things don't; false blips scale with field. |

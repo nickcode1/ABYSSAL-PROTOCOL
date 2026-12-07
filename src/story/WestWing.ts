@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { TOOL_SUIT, type Game } from '../core/Game';
+import { TOOL_HARPOON, TOOL_SUIT, type Game } from '../core/Game';
+import { hdr, toon } from '../graphics/materials';
 import { CREW, CREW_ORDER, SUSPECT_POOL, type CrewId } from '../data/crew';
 import { CELL } from '../data/maps';
 import type { TermLine, TermMenu } from '../ui/Terminal';
@@ -25,6 +26,8 @@ const INJURIES: Record<CrewId, { innocent: string; guilty: string }> = {
  */
 export class WestWing {
   private west: Level;
+  /** The harpoon on the dive-locker wall (hidden once taken). */
+  private harpoonGun: THREE.Group | null = null;
   private atrium: Level;
   private deconStarted = false;
 
@@ -69,6 +72,10 @@ export class WestWing {
     if (s.has('has_suit')) {
       this.g.tools[TOOL_SUIT].owned = true;
       this.west.pickups.get('suit')!.object.visible = false;
+    }
+    if (s.has('has_harpoon')) {
+      this.g.tools[TOOL_HARPOON].owned = true;
+      if (this.harpoonGun) this.harpoonGun.visible = false;
     }
     if (s.has('z_open')) this.west.openDoor('Z', instant);
   }
@@ -172,6 +179,18 @@ export class WestWing {
     });
 
     const suit = w.pickups.get('suit')!;
+    // The harpoon hangs on the dive-locker wall beside the suit (M6 step 4b).
+    const rackPos = suit.pos.clone().add(new THREE.Vector3(0, 0, CELL));
+    this.harpoonGun = this.buildHarpoonRack(rackPos);
+    g.interactions.add({
+      id: 'harpoon',
+      position: rackPos,
+      range: 2.2,
+      promptHeight: 1.8,
+      label: () => 'Take the harpoon',
+      enabled: () => !this.s.has('has_harpoon'),
+      onInteract: () => this.takeHarpoon(),
+    });
     g.interactions.add({
       id: 'suit',
       position: suit.pos,
@@ -262,6 +281,45 @@ export class WestWing {
     this.west.openDoor('M');
     this.g.audio.doorOpen();
     this.g.save();
+  }
+
+  /** A wall bracket with a gas harpoon on it; returns the gun (hidden once taken). */
+  private buildHarpoonRack(at: THREE.Vector3): THREE.Group {
+    const g = new THREE.Group();
+    g.position.set(at.x - 0.78, 0, at.z);
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.1, 1.4), toon({ color: 0x1d2627 }));
+    plate.position.y = 1.25;
+    g.add(plate);
+    const gun = new THREE.Group();
+    gun.position.set(0.16, 1.3, 0);
+    const steel = toon({ color: 0x6e7a78 });
+    const stock = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.16, 0.5), steel);
+    stock.position.z = -0.2;
+    const bottle = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.36, 8).rotateX(Math.PI / 2), toon({ color: 0xb8782a }));
+    bottle.position.set(0, -0.12, -0.25);
+    const barrel = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.6), steel);
+    barrel.position.z = 0.32;
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.14, 4).rotateX(Math.PI / 2), hdr(0xd8e4e0, 1.6));
+    tip.position.z = 0.68;
+    gun.add(stock, bottle, barrel, tip);
+    g.add(gun);
+    this.west.group.add(g);
+    this.west.addLight(new THREE.Vector3(at.x - 0.3, 1.8, at.z), 0xb8782a, 1.6, 3, { decay: 1.8 });
+    return gun;
+  }
+
+  private takeHarpoon(): void {
+    const g = this.g;
+    const s = this.s;
+    s.setFlag('has_harpoon');
+    g.tools[TOOL_HARPOON].owned = true;
+    if (this.harpoonGun) this.harpoonGun.visible = false;
+    g.audio.itemGet();
+    g.hud.itemGet('harpoon', 'HARPOON', 'LMB fires a bolt on a line. It kills small creatures; fired into a wall, it hauls you across. Loud, and slow to reload.');
+    g.equip(TOOL_HARPOON);
+    g.hud.setTools(g.tools, g.toolIndex);
+    s.chronicle.record('item', 'Took the dive-locker harpoon', { diligence: 1 });
+    g.save();
   }
 
   private takeSuit(): void {

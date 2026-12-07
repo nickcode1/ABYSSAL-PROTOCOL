@@ -6,7 +6,7 @@ import { portrait } from './portraits';
 
 export interface ToolSlot {
   name: string;
-  icon: 'scanner' | 'welder' | 'tether' | 'suit';
+  icon: 'scanner' | 'welder' | 'tether' | 'harpoon' | 'suit';
   owned: boolean;
   /** Always-on gear (shown, never equipped). */
   passive?: boolean;
