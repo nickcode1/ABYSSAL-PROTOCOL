@@ -17,7 +17,7 @@ import { Flora } from '../systems/Flora';
 import { Drones } from '../systems/Drones';
 import { Senses } from '../systems/Senses';
 import { Fauna } from '../systems/Fauna';
-import { VITREL_TUNE } from '../data/fauna';
+import { THERMO_TUNE, VITREL_TUNE } from '../data/fauna';
 import { Security } from '../systems/Security';
 import { Tether } from '../systems/Tether';
 import { Hazards } from '../systems/Hazards';
@@ -195,6 +195,8 @@ export class Game {
   checkpoint = new THREE.Vector3();
   private lastFrame = 0;
   private aimPoint = new THREE.Vector3();
+  /** Debug only (`?aimat`): a fixed aim point in place of the mouse. */
+  private debugAim: THREE.Vector3 | null = null;
   private hasAim = false;
   private raycaster = new THREE.Raycaster();
   private ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -522,14 +524,29 @@ export class Game {
       if (pa && pl) this.after(0.3, () => this.story.spike.dropPinger(pl.cellCenter(Number(pa[2]), Number(pa[3]))));
       // ?vitrelat=chunk:c,r moves a vitrel school onto that cell (fauna screenshots).
       const va = params.get('vitrelat')?.match(/^(\w+):(-?\d+),(-?\d+)$/);
-      if (va && this.station.levels.some((x) => x.id === va[1])) this.fauna.debugPlace(va[1] as ChunkId, Number(va[2]), Number(va[3]));
-      // ?discharge=N fires a welder discharge at the nearest vitrel school after N seconds (heat-weakness tests).
+      if (va && this.station.levels.some((x) => x.id === va[1])) this.fauna.debugPlace('vitrel', va[1] as ChunkId, Number(va[2]), Number(va[3]));
+      // ?thermoat=chunk:c,r moves a thermopod nest onto that cell.
+      const ta = params.get('thermoat')?.match(/^(\w+):(-?\d+),(-?\d+)$/);
+      if (ta && this.station.levels.some((x) => x.id === ta[1])) this.fauna.debugPlace('thermopod', ta[1] as ChunkId, Number(ta[2]), Number(ta[3]));
+      // ?aimat=chunk:c,r pins the lamp's aim on a cell (headless beam tests: flipping thermopods).
+      const am = params.get('aimat')?.match(/^(\w+):(-?\d+),(-?\d+)$/);
+      const al = am && this.station.levels.find((x) => x.id === am[1]);
+      if (am && al) this.debugAim = al.cellCenter(Number(am[2]), Number(am[3]));
+      // ?discharge=N steps up to the nearest creature and fires a welder discharge after N seconds (weakness tests).
       const dis = Number(params.get('discharge') ?? 0);
       if (dis > 0)
         this.after(dis, () => {
+          // Steps the diver up beside the nearest live creature (flipped thermopods first), aims and fires.
           const p = this.player.position;
-          const near = this.fauna.schools.filter((x) => this.fauna.alive(x)).sort((a, b) => a.center.distanceTo(p) - b.center.distanceTo(p))[0];
-          if (near) this.player.aimDir.copy(near.center).sub(p).setY(0).normalize();
+          const pods = this.fauna.nests.flatMap((n) => n.pods).filter((x) => x.alive);
+          const flipped = pods.filter((x) => x.mode === 'flipped').map((x) => x.pos);
+          const all = [...flipped, ...this.fauna.schools.filter((x) => this.fauna.alive(x)).map((x) => x.center), ...pods.map((x) => x.pos)];
+          const near = (flipped.length ? flipped : all).sort((a, b) => a.distanceTo(p) - b.distanceTo(p))[0];
+          if (near) {
+            const dir = near.clone().sub(p).setY(0).normalize();
+            p.set(near.x - dir.x * 1.1, p.y, near.z - dir.z * 1.1);
+            this.player.aimDir.copy(dir);
+          }
           this.welderStun();
         });
       // ?fire=a,b sets flags *with* their flag events (unlike ?flags), so story reactions run: e.g. fire=spike_parts_2.
@@ -790,6 +807,26 @@ export class Game {
       this.state.chronicle.record('hazard', 'Bitten by vitrels', { recklessness: 1 }, { once: 'vitrel_nip' });
     };
     this.fauna.onKill = (v) => this.state.setFlag(`fauna_dead:${v.id}`);
+    this.fauna.onPodKill = (p) => {
+      this.state.setFlag(`fauna_dead:${p.id}`);
+      this.state.chronicle.record('hazard', 'Killed a flipped thermopod', { recklessness: 1 }, { once: 'thermopod_kill' });
+    };
+    this.fauna.onBite = (from) => {
+      this.player.knockback(from, 6, THERMO_TUNE.biteDamage);
+      this.audio.hurt();
+      this.rig.shake(0.25);
+      this.state.chronicle.record('hazard', 'Bitten by a thermopod in the dark', { recklessness: 1 }, { once: 'thermopod_bite' });
+      if (this.state.setFlag('hint_thermopod'))
+        this.state.toast('THERMOPOD — it bit you in the dark. They hate the lamp: light them and they scatter. Hold the beam on one and it flips over.', 'warn');
+    };
+    this.fauna.onFlip = (p) => {
+      this.audio.beep(240, 0.12, 0.06, 'square');
+      if (p.nest.level.id === this.currentChunk?.id && this.state.setFlag('hint_thermopod_flip'))
+        this.state.toast('It flipped! The belly is soft — a welder discharge kills it before it rights itself.', 'info');
+    };
+    this.fauna.onBask = () => {
+      if (this.state.setFlag('hint_thermopod_bask')) this.state.toast('The thermopods soaked the heat right up. Fire does nothing to them upright — light first.', 'warn');
+    };
     this.fauna.onDrawn = (sc) => {
       if (sc.level.id !== this.currentChunk?.id) return;
       this.audio.rustle(0.25);
@@ -970,6 +1007,10 @@ export class Game {
     // ---- mouse aim (tools) ----
     this.raycaster.setFromCamera(input.ndc, this.rig.camera);
     this.hasAim = !!this.raycaster.ray.intersectPlane(this.ground, this.aimPoint);
+    if (this.debugAim) {
+      this.aimPoint.copy(this.debugAim);
+      this.hasAim = true;
+    }
     const aim = controlling && this.hasAim ? this.aimPoint : null;
 
     // ---- actors ----
@@ -1296,7 +1337,7 @@ export class Game {
   /** THERMAL_ENV: temperature tags on the nearest readable sources inside the sweep. */
   private thermalLabels(v: THREE.Vector3, cam: THREE.Camera): void {
     const p = this.player.position;
-    const seen = this.thermal
+    const seen = [...this.thermal, ...this.fauna.thermal()]
       .filter((s) => this.flashlight.inScanCone(s.pos, p, 10))
       .sort((a, b) => a.pos.distanceTo(p) - b.pos.distanceTo(p))
       .slice(0, 6);

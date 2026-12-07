@@ -121,15 +121,14 @@ export class Research {
     return n;
   }
 
-  /** Live fauna to scan: a risky target, since standing still beside a school is how you get bitten. */
+  /** Live fauna to scan: a risky target, since standing still beside a school or nest is how you get bitten. */
   private living(): Target[] {
     const out: Target[] = [];
-    for (const sc of this.g.fauna.schools) {
-      if (!this.g.fauna.alive(sc)) continue;
-      let t = this.liveTargets.get(sc.id);
-      if (!t || t.pos !== sc.scanPos) {
-        t = { id: `vitrel:${sc.id}`, entry: ENTRY.vitrel, pos: sc.scanPos, tagY: 1.6 };
-        this.liveTargets.set(sc.id, t);
+    for (const f of this.g.fauna.scanTargets()) {
+      let t = this.liveTargets.get(f.id);
+      if (!t || t.pos !== f.pos) {
+        t = { id: f.id, entry: ENTRY[f.entry], pos: f.pos, tagY: f.entry === 'thermopod' ? 1.1 : 1.6 };
+        this.liveTargets.set(f.id, t);
       }
       out.push(t);
     }

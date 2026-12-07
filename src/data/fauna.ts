@@ -7,7 +7,7 @@ import type { SenseProfile } from '../systems/Senses';
  * Tunables live here; behaviour in `systems/Fauna.ts`.
  */
 
-export type Species = 'vitrel';
+export type Species = 'vitrel' | 'thermopod';
 
 export interface SpeciesDef {
   id: Species;
@@ -23,8 +23,9 @@ export interface SpeciesDef {
 }
 
 /**
- * Vitrelis photophaga, "vitrel": finger-length, translucent, eel-like, in
- * loose schools. Sees only light (any direction, as far as the lamp reaches),
+ * Vitrelis photophaga, "vitrel": a glass triskel (three hooked lobes
+ * pinwheeling round a hollow, toothed lens), in loose schools. It spins as
+ * it swims; spin speed shows its mood. Sees only light (any direction, as far as the lamp reaches),
  * hears footsteps and splashing. Weak to heat: a welder discharge kills every
  * vitrel in its burst. Shrugs off light: the lamp only brings more.
  */
@@ -62,4 +63,45 @@ export const VITREL_TUNE = {
   scatter: 2.5,
   /** Spawn no closer than this to an O₂ station (where you arrive and respawn). */
   clearOfO2: 6,
+} as const;
+
+/**
+ * Thermopoda erebensis, "thermopod": the "hex kiln", a six-sided plated dome
+ * on a fringe of stilts, ember pores venting the heat it drinks. Nests on
+ * warm vents and smokers. Blind; feels vibration (dashes, the welder, a
+ * pinger) and warmth (you, close in). Flees the lamp beam; hold the beam on
+ * one and it flips, showing a pale lattice belly with one soft core. Weak
+ * to light: a flipped thermopod dies to a welder discharge (later the
+ * harpoon). Shrugs off heat: upright, it basks in the welder. Bites only
+ * when it isn't lit.
+ */
+export const THERMOPOD: SpeciesDef = {
+  id: 'thermopod',
+  latin: 'Thermopoda erebensis',
+  common: 'thermopod',
+  senses: { heat: 2.4, hearing: 1, light: 'flees' },
+  habitat: { east: 2, trench: 1 },
+  group: [3, 5],
+};
+
+export const THERMO_TUNE = {
+  /** Walking speeds: pottering round the nest, homing on your warmth, skittering out of the beam. */
+  idle: 0.5,
+  seek: 1.7,
+  flee: 3.2,
+  /** How far from its anchor a pod wanders. */
+  roam: 1.4,
+  /** The lamp reaches this far for a thermopod to feel it. */
+  lampReach: 9,
+  /** Seconds of steady beam to flip one; seconds it stays flipped. */
+  flipTime: 1.4,
+  flipHold: 4.5,
+  /** Bite (only unlit): reach, suit damage, cooldown. */
+  biteReach: 0.75,
+  biteDamage: 7,
+  biteCooldown: 1.6,
+  /** Seconds it investigates a vibration. */
+  investigate: 2.2,
+  /** Body temperature the THERMAL scan reads (°C): fed on vent heat, it runs hot. */
+  temp: 64,
 } as const;

@@ -43,15 +43,18 @@ Pingers lure anything that hears.
 ### 3.2 Trench fauna
 Original creatures with scientific names (Vance's Databank entries use both), small and sparse: 3–6 alive at once in the whole station. Each has a **weakness** to one kind of tool and shrugs off another, so the right tool matters more than the attack.
 
-- ***Vitrelis photophaga*** ("vitrel", *glass light-eater*): finger-length, translucent, eel-like, in loose schools of three to five. Washed in through flooded locks. They drift toward light and movement and nip on contact (a little integrity each). Lamp off and stand still and they lose interest; a pinger pulls them away. Live in the exterior trench, the flooded dock and shallow water.
+- ***Vitrelis photophaga*** ("vitrel", *glass light-eater*): a glass triskel: three hooked lobes pinwheeling round a hollow lens lined with teeth, in loose schools of three to five; it spins as it swims, and spin speed shows its mood. Washed in through flooded locks. They drift toward light and movement and nip on contact (a little integrity each). Lamp off and stand still and they lose interest; a pinger pulls them away. Live in the exterior trench, the flooded dock and shallow water.
   - **Weak to heat**: a welder discharge kills every vitrel in its burst. The harpoon kills one.
   - **Shrugs off light**: the lamp only brings more.
-- ***Thermopoda erebensis*** ("thermopod", *heat-foot of Erebus*): palm-sized, armoured, isopod-like. They cluster on warm vents, ducts and the core loop, and skitter out of the lamp beam (like the light-shy vines). In tight corridors they block the way until lit aside. Bump one in the dark and it bites.
+- ***Thermopoda erebensis*** ("thermopod", *heat-foot of Erebus*): the "hex kiln": a palm-sized six-sided plated dome on a fringe of twelve stilts, ember pores venting the heat it drinks, a pale lattice belly with one soft core. They cluster on warm vents, ducts and the core loop, and skitter out of the lamp beam (like the light-shy vines). In tight corridors they block the way until lit aside. Bump one in the dark and it bites.
   - **Weak to light**: hold the lamp on one and it curls and flips onto its back, exposing its belly to the harpoon or the welder.
   - **Shrugs off heat and upright harpoons**: it basks in a welder discharge, and bolts glance off its shell until it is flipped.
 - **Groups are the danger**, not individuals. A school of vitrels in the dark trench or a nest of thermopods in a duct is the encounter.
 
 - **Built (step 3):** `systems/Fauna.ts` + `data/fauna.ts`. Two trench schools and one in the dock's shallow water, seeded per run (clear of O₂ stations), 3–5 each. They see only the lamp (7 m, any direction, needs a clear line), hear steps/dashes/welding through `Senses`, answer pingers, and lose interest 3 s after the last stimulus. Within 2.4 m the members dart in and nip (3 integrity, 1.1 s per member). A welder discharge (click with nothing to weld) burns everything within 1.5 m of a point 1.2 m ahead; survivors scatter. Once the dock drains they retreat to the moon pool. Deaths are `fauna_dead:<id>` run flags. Live schools are research targets (Databank: *Vitrelis photophaga*). Debug: `&vitrelat=chunk:c,r`, `&discharge=N`.
+
+- **Look (decided after concept sheets):** vitrel = *Triskel*, thermopod = *Hex kiln*; both chosen to read as non-Earth body plans (radial symmetry, no heads).
+- **Built (step 4):** nests of 3–5 on warm vents (two on East Wing steam vents, one on a trench smoker), seeded per run. Blind; they feel dashes, welding and pingers through `Senses` (not footsteps) and your warmth within 2.4 m. In the lamp beam (9 m, clear line) they skitter away; 1.4 s of steady beam flips one belly-up for 4.5 s. A welder discharge kills a flipped one; upright ones bask (embers flare, no damage) and the vibration draws them in. They bite only unlit (7 integrity, 1.6 s cooldown). Live they read 64 °C in THERMAL (94 °C while basking). Debug: `&thermoat=chunk:c,r`, `&aimat=chunk:c,r` (fixed lamp aim), `&discharge=N` now steps up to the nearest creature, flipped thermopods first.
 
 ### 3.2b The harpoon (Decided)
 A new tool: a compressed-gas bolt on a line, found in the dive locker next to the hydro-suit (or made at the bench if missed).
@@ -134,7 +137,7 @@ WARDEN is installed in every run (it was put there to contain Bathys), so it mus
 | 1 | ✅ **Senses refactor**: `Senses.ts`, drones on it, no behaviour change | S | — | Drone behaviour unchanged (lamp cone, hearing, pinger lure, alarm). |
 | 2 | ✅ **Threat registry and validator rules** | S | — | `npm run validate` passes with the new rules; a deliberately crisis-only threat fails it. |
 | 3 | ✅ **Vitrels**: schools, light attraction, nips, heat weakness (welder kills the burst), Databank | M | 1 | Lamp off and still loses them; a pinger pulls them; one discharge kills the school in its burst. |
-| 4 | **Thermopods**: warm clustering, beam aversion, flipping under a held beam, heat immunity, blocking, bites in the dark, Databank | M | 1 | Lit aside from a corridor; held beam flips one; welder does nothing to it; bite only when unlit; cluster reads hot in THERMAL. |
+| 4 | ✅ **Thermopods**: warm clustering, beam aversion, flipping under a held beam, heat immunity, blocking, bites in the dark, Databank | M | 1 | Lit aside from a corridor; held beam flips one; welder does nothing to it; bite only when unlit; cluster reads hot in THERMAL. |
 | 4b | **Harpoon**: dive-locker pickup, bolt, creature kills (glances off upright thermopods), surface haul with collision, reload, noise | M | 3, 4 | Kills a vitrel and a flipped thermopod; hauls across open floor and water; never through a sealed door or pit. |
 | 5 | **Pressure scaling** by hub stage and beats | S | 3, 4 | Stage 0 quiet; caps rise with stage; nothing spawns in your room. |
 | 6 | **Cracked visor**: overlay, narrowed light, two stages, patch | S | — | Hits crack it; patch restores; survives save/load. |

@@ -179,8 +179,16 @@ export const DATABANK: DatabankEntry[] = [
     id: 'vitrel',
     title: 'Vitrelis photophaga (vitrel)',
     category: 'life',
-    text: 'Finger-length, clear as glass, eel-shaped; you see the gut before you see the fish. They wash in through flooded locks in loose schools and go for anything that glows. My lamp is the brightest thing for a kilometre. Each bite is small. They don\'t stop at one.',
+    text: 'Three hooked glass lobes spinning round a hole lined with teeth; you see the spin before you see the animal. They wash in through flooded locks in loose schools and go for anything that glows. My lamp is the brightest thing for a kilometre. Each bite is small. They don\'t stop at one.',
     note: 'Lamp off and stand still: they lose you. A welder discharge cooks every one in the burst.',
+    scanTime: 2,
+  },
+  {
+    id: 'thermopod',
+    title: 'Thermopoda erebensis (thermopod)',
+    category: 'life',
+    text: 'A six-sided plated dome the size of my palm, walking on a fringe of twelve stilts. No head. The pores along the rim glow like a kiln: it sits on the vents and drinks the heat. It cannot see me. It can feel me. Put the lamp on it and it runs.',
+    note: 'Hold the beam on one and it flips belly-up. Upright, the welder only warms it.',
     scanTime: 2,
   },
   {
