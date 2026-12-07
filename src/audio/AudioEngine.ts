@@ -528,6 +528,12 @@ export class AudioEngine {
     [392, 523, 659, 784, 1046].forEach((f, i) => setTimeout(() => this.beep(f, i === 4 ? 0.4 : 0.12, 0.08, 'square'), i * 110));
   }
 
+  /** A vitrel bite: two sharp glassy ticks. */
+  nip(): void {
+    this.beep(1900, 0.03, 0.05, 'triangle');
+    setTimeout(() => this.beep(1350, 0.04, 0.045, 'triangle'), 45);
+  }
+
   /** Wading footstep: a low slosh instead of a metal ring. */
   splash(): void {
     if (!this.ctx) return;

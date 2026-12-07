@@ -176,6 +176,14 @@ export const DATABANK: DatabankEntry[] = [
     text: 'Bioluminescent coral, growing in rings around the smokers. Each ring is a year. Some of these are older than the company that built the station.',
   },
   {
+    id: 'vitrel',
+    title: 'Vitrelis photophaga (vitrel)',
+    category: 'life',
+    text: 'Finger-length, clear as glass, eel-shaped; you see the gut before you see the fish. They wash in through flooded locks in loose schools and go for anything that glows. My lamp is the brightest thing for a kilometre. Each bite is small. They don\'t stop at one.',
+    note: 'Lamp off and stand still: they lose you. A welder discharge cooks every one in the burst.',
+    scanTime: 2,
+  },
+  {
     id: 'trench',
     title: 'The Calypso Trench',
     category: 'life',

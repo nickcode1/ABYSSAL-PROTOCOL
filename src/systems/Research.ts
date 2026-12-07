@@ -30,6 +30,8 @@ interface Target {
  */
 export class Research {
   private targets: Target[] = [];
+  /** Targets on living things that move (fauna schools), keyed by school. */
+  private liveTargets = new Map<string, Target>();
   private progress = new Map<string, number>();
   /** The target under the cursor (null: none in reach). */
   hover: Target | null = null;
@@ -119,6 +121,21 @@ export class Research {
     return n;
   }
 
+  /** Live fauna to scan: a risky target, since standing still beside a school is how you get bitten. */
+  private living(): Target[] {
+    const out: Target[] = [];
+    for (const sc of this.g.fauna.schools) {
+      if (!this.g.fauna.alive(sc)) continue;
+      let t = this.liveTargets.get(sc.id);
+      if (!t || t.pos !== sc.scanPos) {
+        t = { id: `vitrel:${sc.id}`, entry: ENTRY.vitrel, pos: sc.scanPos, tagY: 1.6 };
+        this.liveTargets.set(sc.id, t);
+      }
+      out.push(t);
+    }
+    return out;
+  }
+
   private doneThisRun(t: Target): boolean {
     return (t.entry.samples ?? 1) > 1 ? this.s.has(`frag:${t.entry.id}:${t.id}`) : this.g.databank.has(t.entry.id);
   }
@@ -131,7 +148,7 @@ export class Research {
     if (drawn) {
       let best: Target | null = null;
       let bestD = Infinity;
-      for (const t of this.targets) {
+      for (const t of [...this.targets, ...this.living()]) {
         if (t.pos.distanceTo(p) > RANGE) continue;
         // Cursor pick when there is one; otherwise (no mouse yet) the nearest thing in the beam.
         const d = aim ? Math.hypot(t.pos.x - aim.x, t.pos.z - aim.z) : g.flashlight.inScanCone(t.pos, p, RANGE) ? t.pos.distanceTo(p) : Infinity;

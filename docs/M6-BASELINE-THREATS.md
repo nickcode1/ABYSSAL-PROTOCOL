@@ -51,6 +51,8 @@ Original creatures with scientific names (Vance's Databank entries use both), sm
   - **Shrugs off heat and upright harpoons**: it basks in a welder discharge, and bolts glance off its shell until it is flipped.
 - **Groups are the danger**, not individuals. A school of vitrels in the dark trench or a nest of thermopods in a duct is the encounter.
 
+- **Built (step 3):** `systems/Fauna.ts` + `data/fauna.ts`. Two trench schools and one in the dock's shallow water, seeded per run (clear of O₂ stations), 3–5 each. They see only the lamp (7 m, any direction, needs a clear line), hear steps/dashes/welding through `Senses`, answer pingers, and lose interest 3 s after the last stimulus. Within 2.4 m the members dart in and nip (3 integrity, 1.1 s per member). A welder discharge (click with nothing to weld) burns everything within 1.5 m of a point 1.2 m ahead; survivors scatter. Once the dock drains they retreat to the moon pool. Deaths are `fauna_dead:<id>` run flags. Live schools are research targets (Databank: *Vitrelis photophaga*). Debug: `&vitrelat=chunk:c,r`, `&discharge=N`.
+
 ### 3.2b The harpoon (Decided)
 A new tool: a compressed-gas bolt on a line, found in the dive locker next to the hydro-suit (or made at the bench if missed).
 - **Against creatures**: a hit kills a small creature (vitrel, or a flipped thermopod). It never affects crew, drones or anything large.
@@ -131,7 +133,7 @@ WARDEN is installed in every run (it was put there to contain Bathys), so it mus
 |---|---|---|---|---|
 | 1 | ✅ **Senses refactor**: `Senses.ts`, drones on it, no behaviour change | S | — | Drone behaviour unchanged (lamp cone, hearing, pinger lure, alarm). |
 | 2 | ✅ **Threat registry and validator rules** | S | — | `npm run validate` passes with the new rules; a deliberately crisis-only threat fails it. |
-| 3 | **Vitrels**: schools, light attraction, nips, heat weakness (welder kills the burst), Databank | M | 1 | Lamp off and still loses them; a pinger pulls them; one discharge kills the school in its burst. |
+| 3 | ✅ **Vitrels**: schools, light attraction, nips, heat weakness (welder kills the burst), Databank | M | 1 | Lamp off and still loses them; a pinger pulls them; one discharge kills the school in its burst. |
 | 4 | **Thermopods**: warm clustering, beam aversion, flipping under a held beam, heat immunity, blocking, bites in the dark, Databank | M | 1 | Lit aside from a corridor; held beam flips one; welder does nothing to it; bite only when unlit; cluster reads hot in THERMAL. |
 | 4b | **Harpoon**: dive-locker pickup, bolt, creature kills (glances off upright thermopods), surface haul with collision, reload, noise | M | 3, 4 | Kills a vitrel and a flipped thermopod; hauls across open floor and water; never through a sealed door or pit. |
 | 5 | **Pressure scaling** by hub stage and beats | S | 3, 4 | Stage 0 quiet; caps rise with stage; nothing spawns in your room. |

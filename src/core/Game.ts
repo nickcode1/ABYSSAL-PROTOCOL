@@ -16,6 +16,8 @@ import { Interference } from '../systems/Interference';
 import { Flora } from '../systems/Flora';
 import { Drones } from '../systems/Drones';
 import { Senses } from '../systems/Senses';
+import { Fauna } from '../systems/Fauna';
+import { VITREL_TUNE } from '../data/fauna';
 import { Security } from '../systems/Security';
 import { Tether } from '../systems/Tether';
 import { Hazards } from '../systems/Hazards';
@@ -36,6 +38,7 @@ import { BoardingUI, composeEnding, EndingUI } from '../ui/Boarding';
 import { esc } from '../ui/dom';
 import { Exterior } from '../world/Exterior';
 import type { Level } from '../world/Level';
+import type { ChunkId } from '../data/maps';
 import { BurstParticles, MarineSnow } from '../world/Particles';
 import { Station } from '../world/Station';
 import { LightPool } from '../world/LightPool';
@@ -139,6 +142,8 @@ export class Game {
   readonly tether: Tether;
   /** Every hazard-lockdown drone in the station (North security's and WARDEN's). */
   readonly drones: Drones;
+  /** Trench fauna (M6): vitrels in the trench and the dock's water. */
+  readonly fauna: Fauna;
   /** Shared hearing bus: footsteps, dashes, welding and pingers reach every listener (drones, fauna). */
   readonly senses = new Senses();
   readonly security: Security;
@@ -367,6 +372,8 @@ export class Game {
     this.tether = new Tether(this.scene);
     this.drones = new Drones(this.scene, this.station.collision, this.lights.sources);
     this.senses.register(this.drones);
+    this.fauna = new Fauna(this.scene, this.station, () => this.state.run.seed, (id) => this.state.has(`fauna_dead:${id}`));
+    this.senses.register(this.fauna);
     this.security = new Security(this.station.level('north'), this.drones);
     this.wireHazards();
 
@@ -377,6 +384,7 @@ export class Game {
       this.flora.resize(ih);
       this.tether.resize(ih);
       this.drones.resize(ih);
+      this.fauna.resize(ih);
       this.hud.setViewport(iw * scale, ih * scale);
     };
 
@@ -512,6 +520,18 @@ export class Game {
       const pa = params.get('pingat')?.match(/^(\w+):(-?\d+),(-?\d+)$/);
       const pl = pa && this.station.levels.find((x) => x.id === pa[1]);
       if (pa && pl) this.after(0.3, () => this.story.spike.dropPinger(pl.cellCenter(Number(pa[2]), Number(pa[3]))));
+      // ?vitrelat=chunk:c,r moves a vitrel school onto that cell (fauna screenshots).
+      const va = params.get('vitrelat')?.match(/^(\w+):(-?\d+),(-?\d+)$/);
+      if (va && this.station.levels.some((x) => x.id === va[1])) this.fauna.debugPlace(va[1] as ChunkId, Number(va[2]), Number(va[3]));
+      // ?discharge=N fires a welder discharge at the nearest vitrel school after N seconds (heat-weakness tests).
+      const dis = Number(params.get('discharge') ?? 0);
+      if (dis > 0)
+        this.after(dis, () => {
+          const p = this.player.position;
+          const near = this.fauna.schools.filter((x) => this.fauna.alive(x)).sort((a, b) => a.center.distanceTo(p) - b.center.distanceTo(p))[0];
+          if (near) this.player.aimDir.copy(near.center).sub(p).setY(0).normalize();
+          this.welderStun();
+        });
       // ?fire=a,b sets flags *with* their flag events (unlike ?flags), so story reactions run: e.g. fire=spike_parts_2.
       const fire = params.get('fire');
       if (fire) this.after(0.3, () => fire.split(',').forEach((f) => this.state.setFlag(f.trim())));
@@ -763,6 +783,19 @@ export class Game {
       this.rig.shake(0.15);
       if (this.state.setFlag('hint_spores')) this.state.toast('Spores! They choke your air. The pods burst when your lamp touches them — set them off from a distance, or keep the beam away.', 'warn');
     };
+    this.fauna.onNip = (from) => {
+      this.player.knockback(from, 2.5, VITREL_TUNE.nipDamage);
+      this.audio.nip();
+      this.rig.shake(0.08);
+      this.state.chronicle.record('hazard', 'Bitten by vitrels', { recklessness: 1 }, { once: 'vitrel_nip' });
+    };
+    this.fauna.onKill = (v) => this.state.setFlag(`fauna_dead:${v.id}`);
+    this.fauna.onDrawn = (sc) => {
+      if (sc.level.id !== this.currentChunk?.id) return;
+      this.audio.rustle(0.25);
+      if (this.state.setFlag('hint_vitrel'))
+        this.state.toast('VITRELS — the school is coming for your lamp. Kill the light and keep still, throw a pinger, or burn them with a welder discharge.', 'warn');
+    };
     this.tether.onFire = () => this.audio.tetherFire();
     this.tether.onLatch = () => this.audio.tetherLatch();
     this.tether.onMiss = () => this.audio.beep(220, 0.08, 0.05, 'square');
@@ -1007,6 +1040,7 @@ export class Game {
       inBeam: (p: THREE.Vector3) => this.flashlight.inBeam(p, this.player.position, 9),
     };
     this.drones.update(dt, t, stimuli);
+    this.fauna.update(dt, t, stimuli);
     if (this.hazards.draining && this.player.oxygen < 35) {
       this.o2AlarmTimer -= dt;
       if (this.o2AlarmTimer <= 0) {
@@ -1075,20 +1109,35 @@ export class Game {
     }
   }
 
-  /** Welder discharge into a drone at arm's reach: stuns it, spikes the heat needle (overheating locks the welder out). */
+  /**
+   * Welder discharge (click with nothing to weld): a burst of heat at arm's
+   * reach. Stuns a drone in front; kills every vitrel in the burst (their
+   * weakness). Spikes the heat needle (overheating locks the welder out).
+   */
   private welderStun(): void {
-    const d = this.drones.inFront(this.player.position, this.player.aimDir, 1.9);
-    if (!d || d.mode === 'stunned') return;
-    const r = this.welder.discharge(d.pos);
+    const p = this.player.position;
+    const found = this.drones.inFront(p, this.player.aimDir, 1.9);
+    const d = found && found.mode !== 'stunned' ? found : null;
+    const burst = p.clone().addScaledVector(this.player.aimDir, VITREL_TUNE.burstAhead).setY(0.9);
+    const fish = this.fauna.inBurst(burst, VITREL_TUNE.burstRadius);
+    if (!d && !fish) return;
+    const r = this.welder.discharge(d ? d.pos : burst);
     if (r === 'cooling') {
       this.audio.deny();
       return;
     }
-    this.drones.stun(d);
-    this.senses.noise(this.player.position, 'zap');
+    if (d) {
+      this.drones.stun(d);
+      this.state.chronicle.record('stealth', 'Stunned a drone with the welder', { pressure: 1 }, { once: 'drone_weld_stun' });
+    }
+    const killed = this.fauna.burn(burst, VITREL_TUNE.burstRadius);
+    if (killed) {
+      this.state.chronicle.record('hazard', `Burned ${killed} vitrel${killed > 1 ? 's' : ''} with the welder`, { recklessness: 1 }, { once: 'vitrel_burn' });
+      if (this.state.setFlag('hint_vitrel_burn')) this.state.toast('Vitrels cook in a welder discharge. One burst takes everything inside it.', 'info');
+    }
+    this.senses.noise(p, 'zap');
     this.audio.zap(0.9);
     this.rig.shake(0.2);
-    this.state.chronicle.record('stealth', 'Stunned a drone with the welder', { pressure: 1 }, { once: 'drone_weld_stun' });
     if (r === 'overheat') {
       this.audio.overheat();
       this.state.toast('Welder overheated — locked out while it cools.', 'warn');
@@ -1387,7 +1436,7 @@ export class Game {
     this.story.prologue.labels((id, pos, html, cls) => hud.label(id, v.copy(pos), html, cls, cam));
     if (this.mode === 'play') this.research.labels((id, pos, html, cls) => hud.label(id, v.copy(pos), html, cls, cam));
     if (this.mode === 'play' && this.state.debug) this.story.evidence.debugLabels((id, pos, html, cls) => hud.label(id, v.copy(pos), html, cls, cam));
-    if (this.mode === 'play' && this.state.debug) hud.label('warden-dbg', v.copy(this.player.position).setY(3.4), `<span>WARDEN ${esc(this.story.warden.debugReadout())} · ${esc(this.story.finale.debugReadout())}</span>`, 'research', cam);
+    if (this.mode === 'play' && this.state.debug) hud.label('warden-dbg', v.copy(this.player.position).setY(3.4), `<span>WARDEN ${esc(this.story.warden.debugReadout())} · ${esc(this.story.finale.debugReadout())}<br>${esc(this.fauna.debugReadout())}</span>`, 'research', cam);
 
     // Welder: gauge on the active target, small markers on nearby weld points.
     if (this.toolIndex === TOOL_WELDER && this.mode === 'play') {

@@ -183,6 +183,7 @@ export class Story {
     this.warden.applyWorld(instant);
     this.spike.applyWorld();
     this.lockdown.applyWorld();
+    g.fauna.applyDead();
     this.finale.applyWorld();
   }
 
