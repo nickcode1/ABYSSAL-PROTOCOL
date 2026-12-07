@@ -7,7 +7,6 @@ import type { CrisisDef } from '../crisis/types';
 import { CRISES } from '../crisis/warden';
 import { CREW, type CrewId } from '../data/crew';
 import { HUMANS } from '../data/endings';
-import { WARDEN_SAYS } from '../data/wardenLines';
 import { CELL, type ChunkId } from '../data/maps';
 import type { TermLine, TermMenu } from '../ui/Terminal';
 import type { DoorRef, Level } from '../world/Level';
@@ -125,16 +124,16 @@ export class Finale {
     g.audio.impact(0.8);
     const w = g.story.warden;
     if (this.variant === 'scuttle') {
-      w.say(WARDEN_SAYS.peak.scuttle);
+      w.say(w.lines.peak.scuttle);
       s.advanceStage('BALLAST VENTS OPEN');
       g.after(3, () => s.toast('Far below, ballast vents bang open. The dock is flooding again.', 'alert'));
     } else if (this.variant === 'lockdown') {
-      w.say(WARDEN_SAYS.peak.lockdown);
+      w.say(w.lines.peak.lockdown);
       s.advanceStage('BULKHEADS CYCLING');
       g.after(3, () => s.toast('The hub bulkheads start slamming on a cycle. The Atrium air tastes thin.', 'alert'));
     } else {
       const who = this.mimicVoice();
-      w.say(WARDEN_SAYS.peak.mimic);
+      w.say(w.lines.peak.mimic);
       g.after(4, () => {
         g.audio.wardenVoice(12);
         s.toast(`COMMS, ${CREW[who].name}'s voice: "It was me. I set the charge in Bay 04. I'm sorry. Don't trust the contractor."`, 'alert');
@@ -268,8 +267,8 @@ export class Finale {
       s.chronicle.record('warden', 'Thorne opened the bridge', {}, { npc: 'thorne', trust: 2 });
       s.toast('Somewhere above, a clearance-five chime. The bridge door slides open.', 'success');
     }
-    g.story.warden.say(WARDEN_SAYS.bridgeOpened, 1.5);
-    g.story.warden.say(WARDEN_SAYS.armsWake, 7);
+    g.story.warden.say(g.story.warden.lines.bridgeOpened, 1.5);
+    g.story.warden.say(g.story.warden.lines.armsWake, 7);
     g.audio.sting('warden');
     g.after(2.5, () => g.story.lockdown.rouse('north', false));
     g.story.refreshObjective();
@@ -343,7 +342,7 @@ export class Finale {
     s.chronicle.record('warden', `Killed WARDEN-09's protocol (${this.variant})`, { diligence: 2 });
     g.audio.coreStart();
     g.rig.shake(0.8);
-    g.story.warden.say(WARDEN_SAYS.win, 0.6);
+    g.story.warden.say(g.story.warden.lines.win, 0.6);
     g.after(6, () => {
       this.standDown();
       s.toast('WARDEN-09 is down. Lights stutter back across the station. Doors unlock. Somewhere, someone laughs out loud.', 'success');
@@ -382,7 +381,7 @@ export class Finale {
     g.rig.shake(0.9);
     s.advanceStage('WARDEN COUNTER-MOVE');
     g.audio.sting('fail');
-    g.story.warden.say(second ? WARDEN_SAYS.fail2 : WARDEN_SAYS.fail1, 0.4);
+    g.story.warden.say(second ? g.story.warden.lines.fail2 : g.story.warden.lines.fail1, 0.4);
     // Halon on the bridge: Vance staggers out and the door seals behind them.
     g.after(1.2, () => {
       g.player.position.copy(this.north.cellCenter(18, 10.6));

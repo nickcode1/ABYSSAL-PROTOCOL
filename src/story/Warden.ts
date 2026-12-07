@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Game } from '../core/Game';
 import { CELL, type ChunkId } from '../data/maps';
-import { WARDEN_SAYS } from '../data/wardenLines';
+import { WARDEN_LINES, type WardenLines, type WardenRole } from '../data/wardenLines';
 import type { Level } from '../world/Level';
 
 /** How far past N-1 the diver gets before WARDEN seals it behind them (world units). */
@@ -39,6 +39,25 @@ export class Warden {
     return this.g.state;
   }
 
+  /**
+   * Which voice WARDEN speaks in (M6 §3.6): `cause` when WARDEN-09 is the
+   * run's crisis, `bystander` otherwise. `?debug&wardenrole=bystander` plays
+   * the other set for review.
+   */
+  get role(): WardenRole {
+    const s = this.s;
+    if (s.debug) {
+      const r = new URLSearchParams(location.search).get('wardenrole');
+      if (r === 'cause' || r === 'bystander') return r;
+    }
+    return s.crisis.crisis === 'warden' ? 'cause' : 'bystander';
+  }
+
+  /** The line set for the current role. */
+  get lines(): WardenLines {
+    return WARDEN_LINES[this.role];
+  }
+
   /** WARDEN on the PA: chime, flat burble, a red-edged line. */
   say(text: string, delay = 0): void {
     this.g.after(delay, () => {
@@ -56,8 +75,8 @@ export class Warden {
     if (!s.setFlag('warden_beat1')) return;
     this.g.after(2, () => this.g.audio.sting('warden'));
     s.chronicle.record('warden', 'WARDEN-09 spoke to Vance by name', {});
-    this.say(WARDEN_SAYS.beat1[0], 2.2);
-    this.say(WARDEN_SAYS.beat1[1], 9);
+    this.say(this.lines.beat1[0], 2.2);
+    this.say(this.lines.beat1[1], 9);
   }
 
   private beat2(): void {
@@ -73,7 +92,7 @@ export class Warden {
     const cp = this.north.checkpoints[0] ?? this.north.cellCenter(12, 22);
     g.checkpoint.copy(cp);
     g.save();
-    this.say(WARDEN_SAYS.beat2, 0.8);
+    this.say(this.lines.beat2, 0.8);
     if (!s.has('n3_released'))
       g.after(8, () => s.toast('N-3 intercom, Sparks: "That wasn\'t me! Something just slammed N-1 — I didn\'t touch it. Get the power back and the doors are ours again."', 'alert'));
   }
@@ -83,7 +102,7 @@ export class Warden {
     this.g.after(3, () => {
       this.atrium.openDoor('N');
       this.g.audio.doorOpen();
-      this.say(WARDEN_SAYS.n1Released);
+      this.say(this.lines.n1Released);
     });
   }
 
@@ -95,7 +114,7 @@ export class Warden {
     s.setFlag('warden_beat3');
     g.audio.sting('warden');
     s.chronicle.record('warden', `WARDEN-09 cut the lights in ${wing}`, {});
-    this.say(WARDEN_SAYS.beat3);
+    this.say(this.lines.beat3);
     g.after(2.4, () => {
       this.blackout(wing, false);
       g.audio.impact(0.5);
@@ -122,7 +141,7 @@ export class Warden {
   /** First visit to a wing after WARDEN has spoken: it comments (variant-neutral). */
   enterChunk(level: Level): void {
     const s = this.s;
-    const line = WARDEN_SAYS.wing[level.id];
+    const line = this.lines.wing[level.id];
     if (!line || !s.has('warden_beat1') || s.has('warden_down') || !s.setFlag(`warden_wing:${level.id}`)) return;
     this.say(line, 1.6);
   }
@@ -131,7 +150,7 @@ export class Warden {
   remark(key: 'droneRipped' | 'pinger'): void {
     const s = this.s;
     if (!s.has('warden_beat1') || s.has('warden_down') || !s.setFlag(`warden_remark:${key}`)) return;
-    this.say(WARDEN_SAYS[key], 1.2);
+    this.say(this.lines[key], 1.2);
   }
 
   update(): void {
@@ -154,7 +173,7 @@ export class Warden {
     const s = this.s;
     const n = this.atrium.doors.find((d) => d.ch === 'N');
     const beats = [1, 2, 3].filter((i) => s.has(`warden_beat${i}`)).join(',') || 'none';
-    return `beats=${beats}  N-1=${n ? (n.powered ? 'open' : 'shut') : '?'}  field=${this.g.interference.level.toFixed(2)}  drones=${this.g.drones.list.map((d) => d.mode).join('/')}`;
+    return `role=${this.role}  beats=${beats}  N-1=${n ? (n.powered ? 'open' : 'shut') : '?'}  field=${this.g.interference.level.toFixed(2)}  drones=${this.g.drones.list.map((d) => d.mode).join('/')}`;
   }
 
   private register(): void {
@@ -172,7 +191,7 @@ export class Warden {
       enabled: () => s.has('warden_beat2') && !s.has('north_power'),
       onInteract: () => {
         g.audio.deny();
-        if (s.setFlag('warden_n1_tried')) this.say(WARDEN_SAYS.n1Tried);
+        if (s.setFlag('warden_n1_tried')) this.say(this.lines.n1Tried);
         else s.toast('N-1 · LOCKED — OVERRIDE: WARDEN-09. The servo won\'t answer. North Wing power would give the crew control back.', 'warn');
       },
     });

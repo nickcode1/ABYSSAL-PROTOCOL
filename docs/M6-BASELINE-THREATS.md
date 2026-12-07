@@ -89,6 +89,7 @@ WARDEN is installed in every run (it was put there to contain Bathys), so it mus
 - `data/wardenLines.ts` gains a **role**: `cause` (WARDEN-09 runs: today's lines) and `bystander` (other crises: it enforces a real quarantine, glitches, or is frightened). The same events (first evidence, sealing a wing, the hull dropping) trigger both; only the wording differs, and both sound equally sinister.
 - Its presence proves nothing; its packets and logs (E3, E4) are the evidence. The drone command link (E3) already reads clean in non-WARDEN logic.
 - In this milestone the bystander lines are written and wired, but they only play once a second crisis exists; a debug flag plays them for review.
+- **Built (step 9):** `data/wardenLines.ts` now holds two complete sets side by side, `cause` and `bystander`, typed by one `WardenLines` interface so neither can miss a line. `Warden.role` is `cause` when the run's crisis is WARDEN-09, otherwise `bystander`, and `Warden.lines` picks the set. Every caller (beats, wing remarks, cipher, hardware probe, peak, bridge, win and fail lines) speaks through `g.story.warden.lines`. The bystander WARDEN keeps the flat register but frays: it enforces a quarantine it can't explain, repeats itself, and is quietly afraid of what it is containing. Debug: `?debug&wardenrole=bystander` (or `cause`), and the debug tag shows `role=`.
 
 ### 3.7 Threat registry and the validator
 - `crisis/threats.ts`: every threat type, the crises it appears in (must be **all**), and its **behavioural tells**: each tell names the crisis, the evidence type it counts as, and its scanner mode.
@@ -147,7 +148,7 @@ WARDEN is installed in every run (it was put there to contain Bathys), so it mus
 | 6 | ✅ **Cracked visor**: overlay, narrowed light, two stages, patch | S | — | Hits crack it; patch restores; survives save/load. |
 | 7 | ✅ **Minimap tracker**: earned at sonar, blips, interference lies | S | 3 | Moving things blip, still things don't; false blips scale with field. |
 | 8 | **Crew standoff** plus med-packs (heal crew or yourself) | M | — | Each resolution path works; never the only route; Chronicle and trust react. |
-| 9 | **WARDEN baseline voice**: roles, bystander lines, debug preview | S | — | WARDEN runs unchanged; `?debug&wardenrole=bystander` plays the other set. |
+| 9 | ✅ **WARDEN baseline voice**: roles, bystander lines, debug preview | S | — | WARDEN runs unchanged; `?debug&wardenrole=bystander` plays the other set. |
 | 10 | **Fauna tells for WARDEN** wired as evidence sources | S | 2, 3 | Validator passes; a live tell reads positive under the right mode. |
 | 11 | **Polish**: sounds, Databank art, screenshots, a run per WARDEN variant | S | all | Review screenshots; each variant still plays end to end. |
 
