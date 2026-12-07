@@ -88,6 +88,8 @@ WARDEN is installed in every run (it was put there to contain Bathys), so it mus
   - **threat-baseline**: every threat type appears in every crisis (no giveaway enemies).
   - **tell-shared**: every tell's evidence type appears in at least two crises (enforced fully once a second crisis exists; today it checks the declarations).
   - **tell-is-evidence**: every tell maps to an evidence type and a scanner mode; it is registered as a source like any other (step 4 of M5) so it can be live, silent or planted.
+  - **tell-in-crisis** (added in build): a tell's evidence type is one its own crisis can make true.
+- **Built (step 2):** the registry covers five threats (drone, vitrel, thermopod, crew, WARDEN's voice). Crises not built yet carry a **draft evidence footprint** (`PLANNED_EVIDENCE`) so tell-shared can run today; a crisis's real `CrisisDef` replaces its draft when it is built. Tells for a built crisis must name registered sources. Draft footprints: Pathogen E1 E2 E4 E5 E7 · Resonance E3 E4 E5 E6 E7 · Apex E1 E2 E5 E6 E7.
 - WARDEN tells wired now: drone command link (E3, built); vitrels circling a WARDEN relay panel (E3, SIGNAL; interference field disturbing them). Declared for later: thermopods massing on a contaminated duct (Pathogen, BIO), vitrels spiralling round a resonance pocket (Resonance, THERMAL), fauna fleeing a sub-level (Apex, BIO).
 
 ### 3.8 Pressure
@@ -128,7 +130,7 @@ WARDEN is installed in every run (it was put there to contain Bathys), so it mus
 | # | Step | Size | Depends on | Check |
 |---|---|---|---|---|
 | 1 | ✅ **Senses refactor**: `Senses.ts`, drones on it, no behaviour change | S | — | Drone behaviour unchanged (lamp cone, hearing, pinger lure, alarm). |
-| 2 | **Threat registry and validator rules** | S | — | `npm run validate` passes with the new rules; a deliberately crisis-only threat fails it. |
+| 2 | ✅ **Threat registry and validator rules** | S | — | `npm run validate` passes with the new rules; a deliberately crisis-only threat fails it. |
 | 3 | **Vitrels**: schools, light attraction, nips, heat weakness (welder kills the burst), Databank | M | 1 | Lamp off and still loses them; a pinger pulls them; one discharge kills the school in its burst. |
 | 4 | **Thermopods**: warm clustering, beam aversion, flipping under a held beam, heat immunity, blocking, bites in the dark, Databank | M | 1 | Lit aside from a corridor; held beam flips one; welder does nothing to it; bite only when unlit; cluster reads hot in THERMAL. |
 | 4b | **Harpoon**: dive-locker pickup, bolt, creature kills (glances off upright thermopods), surface haul with collision, reload, noise | M | 3, 4 | Kills a vitrel and a flipped thermopod; hauls across open floor and water; never through a sealed door or pit. |

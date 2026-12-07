@@ -1,8 +1,9 @@
 import type { CrewId } from '../data/crew';
 import { seedCrisis, type CrisisOverride } from './seed';
-import { SOURCES, seedSources } from './sources';
+import { SOURCE_MODE, SOURCES, seedSources } from './sources';
 import { narrow, type Mark } from './journal';
 import { spikeWorks } from './spike';
+import { PLANNED_EVIDENCE, ROSTER, type RosterCrisis, THREATS, type ThreatDef } from './threats';
 import type { CrisisDef, CrisisRun, EvidenceId } from './types';
 import { CRISES } from './warden';
 
@@ -19,6 +20,10 @@ import { CRISES } from './warden';
  * - **Source rules** (crisis/sources.ts): every type has sources in two or
  *   more wings; each run has two live sources in different wings per true
  *   type, exactly one planted source, and no live source for a false type.
+ *
+ * - **Threat rules** (crisis/threats.ts): every threat appears in every
+ *   crisis, and every behavioural tell is evidence that more than one crisis
+ *   can produce.
  */
 
 export interface Problem {
@@ -96,6 +101,47 @@ export function checkSourceRun(seed: number, run: CrisisRun): Problem[] {
   return out;
 }
 
+/** Evidence types a crisis can make true: its definition once built, its draft footprint until then. */
+export function footprint(c: RosterCrisis): readonly EvidenceId[] {
+  const built = (CRISES as Partial<Record<RosterCrisis, CrisisDef>>)[c];
+  return built ? built.evidence : PLANNED_EVIDENCE[c as Exclude<RosterCrisis, 'warden'>];
+}
+
+/**
+ * Threat rules (docs/M6-BASELINE-THREATS.md §3.7):
+ * - **threat-baseline**: every threat appears in every crisis (no giveaway enemies);
+ * - **tell-in-crisis**: a tell's evidence type is one its crisis can make true;
+ * - **tell-shared**: that evidence type can be true in at least two crises, so
+ *   seeing the behaviour never names the crisis on its own;
+ * - **tell-is-evidence**: a tell is read by its evidence type's scanner mode,
+ *   and once its crisis is built it is a registered source of that type.
+ */
+export function checkThreats(threats: readonly ThreatDef[] = THREATS): Problem[] {
+  const out: Problem[] = [];
+  const ids = new Set<string>();
+  for (const t of threats) {
+    if (ids.has(t.id)) out.push({ rule: 'threat-unique', detail: `${t.id} is registered twice` });
+    ids.add(t.id);
+    const missing = ROSTER.filter((c) => !t.crises.includes(c));
+    if (missing.length) out.push({ rule: 'threat-baseline', detail: `${t.id} is missing from ${missing.join(', ')}: a threat that only some crises have gives the answer away` });
+    for (const tell of t.tells) {
+      const at = `${t.id}/${tell.crisis}/${tell.evidence}`;
+      if (!footprint(tell.crisis).includes(tell.evidence)) out.push({ rule: 'tell-in-crisis', detail: `${at}: ${tell.crisis} can never make ${tell.evidence} true` });
+      const shared = ROSTER.filter((c) => footprint(c).includes(tell.evidence));
+      if (shared.length < 2) out.push({ rule: 'tell-shared', detail: `${at}: ${tell.evidence} is only possible in ${shared.join(', ') || 'nothing'}` });
+      if (tell.mode !== SOURCE_MODE[tell.evidence]) out.push({ rule: 'tell-is-evidence', detail: `${at}: read in ${tell.mode}, but ${tell.evidence} reads in ${SOURCE_MODE[tell.evidence]}` });
+      const built = tell.crisis in CRISES;
+      if (built && !tell.sources?.length) out.push({ rule: 'tell-is-evidence', detail: `${at}: ${tell.crisis} is built, so the tell needs a registered source` });
+      for (const id of tell.sources ?? []) {
+        const src = SOURCES.find((x) => x.id === id);
+        if (!src) out.push({ rule: 'tell-is-evidence', detail: `${at}: no source ${id}` });
+        else if (src.evidence !== tell.evidence) out.push({ rule: 'tell-is-evidence', detail: `${at}: source ${id} is ${src.evidence}` });
+      }
+    }
+  }
+  return out;
+}
+
 /**
  * Journal rules: marking the truth narrows to the right variant, ruling out
  * everything else does too, and trusting the planted clue leaves nothing
@@ -157,6 +203,7 @@ export interface Report {
 export function validateAll(count: number, actors: CrewId[]): Report {
   const report: Report = { runs: 0, problems: [], variants: {}, planted: {} };
   for (const def of Object.values(CRISES)) for (const p of [...checkDefinition(def as CrisisDef), ...checkSourceTable(def as CrisisDef)]) report.problems.push(p);
+  report.problems.push(...checkThreats());
   const plantedSeen = new Set<string>();
   const tally = (run: CrisisRun, seed: number, override: CrisisOverride | null) => {
     report.runs++;
