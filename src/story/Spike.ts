@@ -7,6 +7,7 @@ import { hdr, toon } from '../graphics/materials';
 import { PAL } from '../graphics/PixelTextureGenerator';
 import type { TermLine, TermMenu } from '../ui/Terminal';
 import type { Level } from '../world/Level';
+import { MEDPACK_MAX } from './Standoff';
 
 /** Seconds a thrown pinger keeps calling. */
 const PINGER_LIFE = 9;
@@ -248,6 +249,24 @@ export class Spike {
         ];
       },
     });
+    // Med-packs (docs/M6-BASELINE-THREATS.md §3.3): Rostova's field kit, once she is free.
+    if (s.has('rostova_released')) {
+      const packs = () => (s.has('medpack_a') ? 1 : 0) + (s.has('medpack_b') ? 1 : 0);
+      items.push({
+        label: `FABRICATE MED-PACK (${packs()}/${MEDPACK_MAX})`,
+        run: (): TermLine[] => {
+          if (packs() >= MEDPACK_MAX) return [{ text: `CARRYING ${MEDPACK_MAX}/${MEDPACK_MAX}.`, cls: 'dimln' }];
+          s.setFlag(s.has('medpack_a') ? 'medpack_b' : 'medpack_a');
+          if (s.setFlag('medpack_known')) s.chronicle.record('medpack', "Fabricated a med-pack from Rostova's pattern", { diligence: 1 });
+          changed = true;
+          g.audio.uiConfirm();
+          return [
+            { text: `> MED-PACK FABRICATED (${packs()}/${MEDPACK_MAX})` },
+            { text: "> Rostova's field pattern: sealant foam, stims, a suit patch. [H] restores your suit; use one on an injured crew member to treat them.", cls: 'dimln' },
+          ];
+        },
+      });
+    }
     g.openModal('terminal');
     g.terminal.open({ title: 'M-1 FABRICATOR — SALVAGE BENCH', items }, () => {
       g.closeModal();

@@ -10,6 +10,7 @@ import { Endgame } from './Endgame';
 import { Evidence } from './Evidence';
 import { Warden } from './Warden';
 import { Spike } from './Spike';
+import { Standoff } from './Standoff';
 import { Lockdown } from './Lockdown';
 import { Finale } from './Finale';
 import { NorthWing } from './NorthWing';
@@ -36,6 +37,7 @@ export class Story {
   readonly spike: Spike;
   readonly lockdown: Lockdown;
   readonly finale: Finale;
+  readonly standoff: Standoff;
 
   constructor(private g: Game) {
     this.atrium = g.station.level('atrium');
@@ -53,6 +55,7 @@ export class Story {
     this.spike = new Spike(g);
     this.lockdown = new Lockdown(g);
     this.finale = new Finale(g);
+    this.standoff = new Standoff(g);
     g.state.bus.on('flag', (f) => {
       if (f === 'code_beta') {
         g.audio.itemGet();
@@ -185,6 +188,8 @@ export class Story {
     this.lockdown.applyWorld();
     g.fauna.applyDead(instant);
     this.finale.applyWorld();
+    // Last, so a welded bulkhead stays shut after the wings reopen their doors.
+    this.standoff.applyWorld();
   }
 
   /** Whether a crew member can be spoken to face-to-face right now (others answer intercoms). */
@@ -217,6 +222,7 @@ export class Story {
     this.warden.update();
     this.spike.update(dt);
     this.finale.update(dt);
+    this.standoff.update();
     const g = this.g;
     this.updateScattered();
     const sato = g.npc('sato');

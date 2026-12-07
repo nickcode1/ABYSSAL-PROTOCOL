@@ -74,6 +74,11 @@ export class Welder {
     return 'overheat';
   }
 
+  /** Not locked out by an overheat. */
+  heatOk(): boolean {
+    return this.cooldown <= 0;
+  }
+
   add(p: Omit<WeldPoint, 'progress' | 'done'> & { done?: boolean }): WeldPoint {
     const wp: WeldPoint = { progress: 0, ...p, done: p.done ?? false };
     this.points.push(wp);

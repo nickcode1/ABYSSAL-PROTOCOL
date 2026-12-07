@@ -5,6 +5,7 @@
 import { SUSPECT_POOL } from '../src/data/crew';
 import { THREATS } from '../src/crisis/threats';
 import { validateAll } from '../src/crisis/validate';
+import { STANDOFF_SITES, standoffSoftLocks } from '../src/data/standoffSites';
 
 const count = Number(process.argv[2] ?? 1000);
 const report = validateAll(count, SUSPECT_POOL);
@@ -13,6 +14,9 @@ console.log(`Checked ${report.runs} seeded runs (${count} seeds × natural + eve
 console.log('Variant spread (incl. forced):', report.variants);
 console.log('Planted clue spread:', report.planted);
 console.log(`Threats: ${THREATS.length} types, ${THREATS.reduce((n, t) => n + t.tells.length, 0)} tells (every type in every crisis).`);
+const softLocks = standoffSoftLocks();
+console.log(`Standoff sites: ${Object.keys(STANDOFF_SITES).length}, soft-lock walks ${softLocks.length ? 'FAIL' : 'pass'}.`);
+for (const p of softLocks) report.problems.push({ rule: 'standoff-softlock', detail: p });
 if (report.problems.length) {
   const byRule = new Map<string, number>();
   for (const p of report.problems) byRule.set(p.rule, (byRule.get(p.rule) ?? 0) + 1);

@@ -2290,6 +2290,22 @@ kbd {
 #pinger-slot.empty {
   color: var(--dim);
 }
+#medpack-slot {
+  display: grid;
+  place-items: center;
+  font: calc(var(--px) * 9) / 1 var(--pixel);
+  color: var(--amber-hi);
+}
+#medpack-slot.hidden {
+  display: none;
+}
+#medpack-slot.empty {
+  color: var(--dim);
+}
+#medpack-n::before {
+  content: '+';
+  margin-right: var(--px);
+}
 #pinger-n::before {
   content: '◉';
   margin-right: var(--px);

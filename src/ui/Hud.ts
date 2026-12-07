@@ -121,6 +121,7 @@ export class Hud {
   }
 
   private pingerKey = '';
+  private medpackKey = '';
 
   /** Pinger count chip (hidden until the fabricator can make them). */
   setPingers(n: number, known: boolean): void {
@@ -131,6 +132,16 @@ export class Hud {
     el.classList.toggle('hidden', !known);
     el.classList.toggle('empty', n === 0);
     $('pinger-n').textContent = String(n);
+  }
+
+  setMedpacks(n: number, known: boolean): void {
+    const key = `${n}:${known}`;
+    if (key === this.medpackKey) return;
+    this.medpackKey = key;
+    const el = $('medpack-slot');
+    el.classList.toggle('hidden', !known);
+    el.classList.toggle('empty', n === 0);
+    $('medpack-n').textContent = String(n);
   }
 
   setVitals(o2: number, suit: number, lamp: boolean): void {

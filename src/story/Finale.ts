@@ -180,6 +180,7 @@ export class Finale {
   private wasOpen(ch: string): boolean {
     const s = this.s;
     if (ch === 'N') return s.has('north_equalised') && (!s.has('warden_beat2') || s.has('north_power'));
+    if (this.g.story?.standoff?.welds(ch)) return false;
     if (ch === 'S') return s.has('dock_drained');
     if (ch === 'Y') return s.has('rostova_released');
     if (ch === 'D') return s.has('conduit_welded');

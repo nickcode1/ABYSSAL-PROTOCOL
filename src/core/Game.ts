@@ -509,6 +509,13 @@ export class Game {
         this.story.refreshObjective();
       }
       if (flags || rj !== null) this.schedules.refresh();
+      // ?face opens the standoff dialogue; ?standoffdo=talk|evidence|stun|far|near|heal|self acts it out (step 8 tests).
+      if (params.has('face')) this.after(0.6, () => {
+        const w = this.story.standoff.who;
+        if (w) this.talkTo(this.npc(w.crew));
+      });
+      const sdo = params.get('standoffdo');
+      if (sdo) this.after(Number(params.get('standoffat') ?? 1.5), () => this.story.standoff.debugDo(sdo));
       // ?talk=<crew id> opens that crew member's dialogue remotely (intercom-style) right after start.
       const talk = params.get('talk') as CrewId | null;
       if (talk && CREW[talk]) this.after(0.2, () => this.talkRemote(talk));
@@ -954,15 +961,15 @@ export class Game {
         // Sato (behind her grate) and Mercer (behind the glass) can be talked to from further away.
         range: npc.id === 'sato' ? 4.6 : npc.id === 'mercer' ? 5.6 : 2.8,
         promptHeight: 2.6,
-        label: () => `Talk to ${this.state.metCrew.has(npc.id) ? CREW[npc.id].short : npc.id === 'sato' && !this.state.has('sato_freed') ? 'the voice' : CREW[npc.id].name}`,
-        enabled: () => !!DIALOGUES[npc.id] && this.story.canTalk(npc.id),
+        label: () => this.story.standoff.label(npc.id) ?? `Talk to ${this.state.metCrew.has(npc.id) ? CREW[npc.id].short : npc.id === 'sato' && !this.state.has('sato_freed') ? 'the voice' : CREW[npc.id].name}`,
+        enabled: () => !!this.story.standoff.tree(npc.id) || (!!DIALOGUES[npc.id] && this.story.canTalk(npc.id)),
         onInteract: () => this.talkTo(npc),
       });
     }
   }
 
   talkTo(npc: Npc): void {
-    const tree = DIALOGUES[npc.id];
+    const tree = this.story.standoff.tree(npc.id) ?? DIALOGUES[npc.id];
     if (!tree) return;
     this.openModal('dialogue');
     npc.talking = true;
@@ -1277,6 +1284,8 @@ export class Game {
     const d = found && found.mode !== 'stunned' ? found : null;
     const burst = p.clone().addScaledVector(this.player.aimDir, VITREL_TUNE.burstAhead).setY(0.9);
     const fish = this.fauna.inBurst(burst, VITREL_TUNE.burstRadius);
+    // A crew member guarding a welded door (step 8): the last resort.
+    if (!d && !fish && this.welder.heatOk() && this.story.standoff.tryStun(p, this.player.aimDir)) return;
     if (!d && !fish) return;
     const r = this.welder.discharge(d ? d.pos : burst);
     if (r === 'cooling') {
@@ -1638,7 +1647,7 @@ export class Game {
     this.story.prologue.labels((id, pos, html, cls) => hud.label(id, v.copy(pos), html, cls, cam));
     if (this.mode === 'play') this.research.labels((id, pos, html, cls) => hud.label(id, v.copy(pos), html, cls, cam));
     if (this.mode === 'play' && this.state.debug) this.story.evidence.debugLabels((id, pos, html, cls) => hud.label(id, v.copy(pos), html, cls, cam));
-    if (this.mode === 'play' && this.state.debug) hud.label('warden-dbg', v.copy(this.player.position).setY(3.4), `<span>WARDEN ${esc(this.story.warden.debugReadout())} · ${esc(this.story.finale.debugReadout())}<br>${esc(this.fauna.debugReadout())} · harpoon ${this.harpoon.state}/${this.harpoon.last} aim ${this.player.aimDir.x.toFixed(2)},${this.player.aimDir.z.toFixed(2)} @${this.currentChunk ? this.station.localCell(this.currentChunk, this.player.position).join(',') : '?'}</span>`, 'research', cam);
+    if (this.mode === 'play' && this.state.debug) hud.label('warden-dbg', v.copy(this.player.position).setY(3.4), `<span>WARDEN ${esc(this.story.warden.debugReadout())} · ${esc(this.story.finale.debugReadout())}<br>${esc(this.fauna.debugReadout())} · harpoon ${this.harpoon.state}/${this.harpoon.last} aim ${this.player.aimDir.x.toFixed(2)},${this.player.aimDir.z.toFixed(2)} @${this.currentChunk ? this.station.localCell(this.currentChunk, this.player.position).join(',') : '?'}<br>${esc(this.story.standoff.debug())}</span>`, 'research', cam);
 
     // Welder: gauge on the active target, small markers on nearby weld points.
     if (this.toolIndex === TOOL_WELDER && this.mode === 'play') {
