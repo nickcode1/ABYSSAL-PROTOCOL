@@ -128,7 +128,7 @@ Vance is a salvage diver, not a soldier. Fear comes from a few dangerous things 
 ### 6.1 Rules
 
 - **Mostly evade, outsmart, stun.** Most threats cannot be killed. You avoid them, distract them, seal them out, stun them, or disable them.
-- **Small creatures can be fought** (Subnautica-style): a lone scavenger or crawler can be driven off or killed with a close-range tool strike. Nothing large ever can. **No guns**, and no harpoon or rivet gun as a weapon.
+- **Small creatures can be fought** (Subnautica-style), and **each has a weakness** to one kind of tool (heat, light, or the harpoon), so the right tool matters more than the attack. Nothing large ever can be fought. **No guns.** The one weapon-like tool is the **harpoon**: it hurts small creatures and, fired into a solid surface, hauls Vance across to it (§6.4). It never affects crew, drones or anything large.
 - **Few and dangerous.** Threats are sparse and a hit hurts: suit integrity, a cracked visor (narrowed vision until patched). Nothing kills outright; a full breach wakes you at the last checkpoint.
 - **Telegraphed by light and sound.** A spotlight cone under a door before you hear treads, a thud in the ceiling vents, static on the visor, blips on the minimap tracker.
 - **Every threat reads in at least one scanner mode**, so scanning is how you survive as well as how you investigate.
@@ -148,7 +148,7 @@ Vance is a salvage diver, not a soldier. Fear comes from a few dangerous things 
 | Threat | In every run | How a crisis changes it (each change is an evidence source) |
 |---|---|---|
 | **Hazard-lockdown drones** | The station's maintenance and security units enter lockdown when hull pressure drops: they patrol dark wings with sweeping spotlights and treat an unregistered contractor as an intruder. (The North Wing security is the first instance.) | WARDEN: spoofed command packets (E3). Elsewhere: clean lockdown logic. |
-| **Trench fauna** | Scavengers and crawlers washed in through flooded locks and breached ballast. Some are drawn to light, heat or movement; some are light-shy (like the vines), so the lamp is never a simple on/off. The small ones can be fought. | Clustering, disorientation or flight, read under THERMAL or BIO. |
+| **Trench fauna** | Vitrels and thermopods (§6.4) washed in through flooded locks and breached ballast. Some are drawn to light, heat or movement; some are light-shy (like the vines), so the lamp is never a simple on/off. The small ones can be fought. | Clustering, disorientation or flight, read under THERMAL or BIO. |
 | **Crew under strain** | Barricades, hoarding, refusals, standoffs. | Pathogen: vitals anomaly (E1). WARDEN: believes a spoofed message. Resonance: protecting a fragment. |
 | **WARDEN-09's voice** | On the PA in every run. | Cause or bystander, read through E3 and E4. |
 
@@ -161,6 +161,14 @@ Vance is a salvage diver, not a soldier. Fear comes from a few dangerous things 
 | **Mag-tether** | Rip the battery out of a drone (disables it for good and leaves a power cell). Pull crates into a threat's path. Yank yourself clear. |
 | **Scanner** | Read what a threat is before committing; the readings are evidence. |
 | **Pinger** | A throwable acoustic decoy made at the fabricator: draws drones and fauna away; in Resonance runs it also maps anomalies (the S.T.A.L.K.E.R. bolt). |
+| **Harpoon** (Decided, M6) | A bolt on a line. Hits and kills a small creature (bounces off armour unless the creature is exposed); fired into a solid surface it hauls Vance across to it, for crossing water, closing distance or escaping. Collision still applies, so it can't skip a gated route. |
+
+**Fauna and their weaknesses (Decided, M6):**
+
+| Species (working names) | Behaviour | Weak to | Shrugs off |
+|---|---|---|---|
+| ***Vitrelis photophaga*** ("vitrel") | Translucent, eel-like, in loose schools; drawn to light and movement; nips. | **Heat**: a welder discharge kills every vitrel in its burst. The harpoon kills one. | Light (it wants more of it). |
+| ***Thermopoda erebensis*** ("thermopod") | Armoured, isopod-like; clusters on warm vents and ducts; flees the beam; bites in the dark. | **Light**: hold the lamp on one and it curls and flips, exposing its belly to the harpoon or the welder. | Heat (it basks in a welder discharge) and harpoons while upright (they glance off the shell). |
 
 Ripping a drone's battery out is the earned "win": permanent, risky (you must get close), and it never touches the crew.
 
