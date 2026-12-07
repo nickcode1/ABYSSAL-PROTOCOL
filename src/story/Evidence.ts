@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Game } from '../core/Game';
+import { hdr, toon } from '../graphics/materials';
 import { EVIDENCE } from '../crisis/evidence';
 import { CLEAN, PLANTED_TELL, SOURCE_MODE, SOURCES, seedSources, type EvidenceSource, type SourceStatus } from '../crisis/sources';
 
@@ -19,11 +20,13 @@ const DEEP = 2.6;
  */
 export class Evidence {
   private cache: { key: string; status: Record<string, SourceStatus> } | null = null;
+  private relayLamps: THREE.Mesh[] = [];
   /** BIO scan time on each crew source this sweep. */
   private crewScan = new Map<string, number>();
 
   constructor(private g: Game) {
     for (const src of SOURCES) if (!src.crew) this.registerPlace(src);
+    for (const src of SOURCES) if (src.relay) this.buildRelay(src);
     // Thermal bloom sources show their heat in THERMAL mode whether or not they're the live ones.
     for (const src of SOURCES)
       if (src.evidence === 'E5' && src.at) {
@@ -77,6 +80,27 @@ export class Evidence {
     });
   }
 
+  /** A squat hull relay on the seabed: junction box on a post, conduit into the silt, one blinking lamp. */
+  private buildRelay(src: EvidenceSource): void {
+    const p = this.posOf(src);
+    const g = new THREE.Group();
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.7, 0.18), toon({ color: 0x3a4443 }));
+    post.position.y = 0.35;
+    const box = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.5, 0.42), toon({ color: 0x566360 }));
+    box.position.y = 0.92;
+    box.castShadow = true;
+    const lid = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.06, 0.48), toon({ color: 0x2a3332 }));
+    lid.position.y = 1.2;
+    const conduit = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.1, 0.1), toon({ color: 0x283333 }));
+    conduit.position.set(0.8, 0.05, 0);
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.04), hdr(0xe0453a, 2.2));
+    lamp.position.set(0.2, 1.02, 0.23);
+    g.add(post, box, lid, conduit, lamp);
+    g.position.set(p.x, 0, p.z);
+    this.g.scene.add(g);
+    this.relayLamps.push(lamp);
+  }
+
   // ---------------------------------------------------------------------------
   // Readings
   // ---------------------------------------------------------------------------
@@ -128,6 +152,10 @@ export class Evidence {
     const g = this.g;
     const s = this.s;
     const p = g.player.position;
+    // Fauna tells: a school circles its source while the source reads positive (live or planted), and drifts free when it's silent.
+    for (const src of SOURCES) if (src.school) g.fauna.setOrbit(src.school, this.statusOf(src.id) === 'silent' ? null : this.posOf(src));
+    const blink = Math.floor(performance.now() / 600) % 3 === 0;
+    for (const l of this.relayLamps) l.visible = blink;
     for (const src of SOURCES) {
       if (!src.crew) continue;
       const npc = g.npc(src.crew);

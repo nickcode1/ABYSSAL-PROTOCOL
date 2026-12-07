@@ -107,6 +107,8 @@ export class Fauna implements Listener {
   readonly nests: Nest[] = [];
   readonly ash: BurstParticles;
   private seeded: number | null = null;
+  /** Schools held circling a point (evidence tells, M6 step 10), by school id. */
+  private orbits = new Map<string, THREE.Vector3>();
   /** The stage the last wake pass ran at; and whether some woke-due members are still waiting for you to leave their wing. */
   private wokeAt = 0;
   private pending = false;
@@ -644,7 +646,13 @@ export class Fauna implements Listener {
       // Where the school as a whole is going.
       let goal: THREE.Vector3;
       let speed: number;
-      if (s.mode === 'drift') {
+      const orbit = this.orbits.get(s.id);
+      if (s.mode === 'drift' && orbit) {
+        // A tight ring round the relay, then on round it (the tell).
+        const a = t * 0.9 + s.members[0].phase;
+        goal = orbit.clone().add(new THREE.Vector3(Math.cos(a) * 1.7, 0, Math.sin(a) * 1.7));
+        speed = T.drift * 1.6;
+      } else if (s.mode === 'drift') {
         goal = s.home.clone().add(new THREE.Vector3(Math.sin(t * 0.31 + s.members[0].phase) * T.wander, 0, Math.cos(t * 0.23 + s.members[0].phase) * T.wander));
         speed = T.drift;
       } else if (s.mode === 'drawn') {
@@ -813,6 +821,12 @@ export class Fauna implements Listener {
         if (!best || p.distanceTo(s.center) < best.distanceTo(s.center)) best = p;
       }
     if (best) s.home.copy(best);
+  }
+
+  /** Hold a school circling a point while drifting (null releases it). Light, sound and pingers still pull it away. */
+  setOrbit(school: string, at: THREE.Vector3 | null): void {
+    if (at) this.orbits.set(school, at);
+    else this.orbits.delete(school);
   }
 
   /** Moving-thing feed for the motion tracker: one return per live school, one per live thermopod. */

@@ -28,6 +28,10 @@ export interface EvidenceSource {
   at?: [number, number];
   /** A drone whose command traffic is the source (it moves; scanned wherever it is). */
   drone?: string;
+  /** A vitrel school that carries the tell (M6 step 10): it circles the source while it reads positive. */
+  school?: string;
+  /** Build a hull relay box at `at` (exterior sources have nothing else to scan). */
+  relay?: boolean;
   /** Crew member whose BIO reading is the source (E1). */
   crew?: CrewId;
   /** Short name, e.g. "Bridge intercom panel". */
@@ -84,6 +88,9 @@ export const SOURCES: EvidenceSource[] = [
   { id: 'e3_comms', evidence: 'E3', chunk: 'north', at: [30, 2], name: 'Comms array terminal', live: 'The distress beacon is still transmitting — to a relay that does not exist. Every outbound packet is being swallowed and answered locally.' },
   { id: 'e3_drone', evidence: 'E3', chunk: 'north', drone: 'north_0', name: 'Lockdown drone (command link)', live: 'The drone is taking orders over its command link with an admin signature — but no admin session is open anywhere on the station. Someone is steering the lockdown.' },
   { id: 'e3_dock', evidence: 'E3', chunk: 'south', at: [32, 7], name: 'Dock PA horn', live: 'The PA played "all crew to the dock" at 03:20 with no microphone keyed anywhere on the station.' },
+
+  // Fauna tell (M6 step 10): a vitrel school circling a hull relay that carries WARDEN's spoofed traffic.
+  { id: 'e3_vitrels', evidence: 'E3', chunk: 'trench', at: [15, 9], school: 'trench0', relay: true, name: 'Trench hull relay (vitrel school)', live: 'The relay box on the trench floor is pushing admin-signed packets into the station with no admin session behind them. A vitrel school circles it in a tight ring, twitching on every burst. They can feel the carrier.' },
 
   // ---- E4 Log tampering (SIGNAL) ----
   { id: 'e4_status', evidence: 'E4', chunk: 'atrium', at: [8, 2.6], name: 'Atrium status console', live: 'The incident log has a hole: eleven minutes after the blast were rewritten in one block, then backdated. The edit carries no user ID at all.' },

@@ -69,6 +69,7 @@ export const THREATS: readonly ThreatDef[] = [
     name: 'Vitrelis photophaga (vitrel)',
     crises: ROSTER,
     tells: [
+      { crisis: 'warden', evidence: 'E3', mode: 'SIGNAL_LOGIC', what: 'A school circling a hull relay in a tight ring, twitching on each spoofed packet burst.', sources: ['e3_vitrels'] },
       { crisis: 'resonance', evidence: 'E6', mode: 'THERMAL_ENV', what: 'A school spiralling round an empty patch of water, pulsing in time with a pocket.' },
       { crisis: 'apex', evidence: 'E1', mode: 'BIO_VITALS', what: 'Schools bolting from a sub-level, stress readings spiking as they pass.' },
     ],

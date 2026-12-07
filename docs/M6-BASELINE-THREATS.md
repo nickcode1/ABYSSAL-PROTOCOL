@@ -100,6 +100,7 @@ WARDEN is installed in every run (it was put there to contain Bathys), so it mus
   - **tell-in-crisis** (added in build): a tell's evidence type is one its own crisis can make true.
 - **Built (step 2):** the registry covers five threats (drone, vitrel, thermopod, crew, WARDEN's voice). Crises not built yet carry a **draft evidence footprint** (`PLANNED_EVIDENCE`) so tell-shared can run today; a crisis's real `CrisisDef` replaces its draft when it is built. Tells for a built crisis must name registered sources. Draft footprints: Pathogen E1 E2 E4 E5 E7 · Resonance E3 E4 E5 E6 E7 · Apex E1 E2 E5 E6 E7.
 - WARDEN tells wired now: drone command link (E3, built); vitrels circling a WARDEN relay panel (E3, SIGNAL; interference field disturbing them). Declared for later: thermopods massing on a contaminated duct (Pathogen, BIO), vitrels spiralling round a resonance pocket (Resonance, THERMAL), fauna fleeing a sub-level (Apex, BIO).
+- **Built (step 10):** the vitrel tell is a real E3 source, `e3_vitrels`: a hull relay box on the trench floor (cell 15,9, beside the catwalk), seeded live, planted or silent like any other source. While it reads positive, trench school `trench0` holds a tight ring round the relay whenever it's drifting. Light, sound and pingers still pull it off, and the scanner beam counts as light, so it scatters off the ring when you scan. While silent, the school drifts as normal. A SIGNAL scan of the relay gives the reading. Sources gained `school` (a school that carries the tell) and `relay` (build the relay prop). The registry now has 9 tells, and validation passes.
 
 ### 3.8 Pressure
 - Spawn caps and patrol counts are set by hub stage (`GameState.stage`): at stage 0 the Atrium and the first wings are quiet.
@@ -149,7 +150,7 @@ WARDEN is installed in every run (it was put there to contain Bathys), so it mus
 | 7 | ✅ **Minimap tracker**: earned at sonar, blips, interference lies | S | 3 | Moving things blip, still things don't; false blips scale with field. |
 | 8 | **Crew standoff** plus med-packs (heal crew or yourself) | M | — | Each resolution path works; never the only route; Chronicle and trust react. |
 | 9 | ✅ **WARDEN baseline voice**: roles, bystander lines, debug preview | S | — | WARDEN runs unchanged; `?debug&wardenrole=bystander` plays the other set. |
-| 10 | **Fauna tells for WARDEN** wired as evidence sources | S | 2, 3 | Validator passes; a live tell reads positive under the right mode. |
+| 10 | ✅ **Fauna tells for WARDEN** wired as evidence sources | S | 2, 3 | Validator passes; a live tell reads positive under the right mode. |
 | 11 | **Polish**: sounds, Databank art, screenshots, a run per WARDEN variant | S | all | Review screenshots; each variant still plays end to end. |
 
 Suggested order: 1 → 2 → 3 → 4 → 4b → 5 → 6 → 7 → 9 → 10 → 8 → 11.
