@@ -353,7 +353,7 @@ export class Spike {
         const d = k.to.distanceTo(g.player.position);
         if (d < 22) g.audio.sonarPing();
         // Anything that hunts by sound goes to look (drones now; fauna and the stalker later).
-        g.drones.lure(k.to, Math.max(2, PINGER_LIFE - k.t + 1));
+        g.senses.lure(k.to, Math.max(2, PINGER_LIFE - k.t + 1));
       }
       if (k.t > PINGER_LIFE) {
         g.scene.remove(k.group);

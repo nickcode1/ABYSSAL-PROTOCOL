@@ -15,6 +15,7 @@ import { Flashlight } from '../systems/Flashlight';
 import { Interference } from '../systems/Interference';
 import { Flora } from '../systems/Flora';
 import { Drones } from '../systems/Drones';
+import { Senses } from '../systems/Senses';
 import { Security } from '../systems/Security';
 import { Tether } from '../systems/Tether';
 import { Hazards } from '../systems/Hazards';
@@ -138,6 +139,8 @@ export class Game {
   readonly tether: Tether;
   /** Every hazard-lockdown drone in the station (North security's and WARDEN's). */
   readonly drones: Drones;
+  /** Shared hearing bus: footsteps, dashes, welding and pingers reach every listener (drones, fauna). */
+  readonly senses = new Senses();
   readonly security: Security;
   private hemi = new THREE.HemisphereLight(0x8e9c98, 0x283333, 6);
   readonly interactions = new InteractionSystem();
@@ -259,12 +262,12 @@ export class Game {
     this.player.onFootstep = () => {
       if (this.player.speedScale < 1) this.audio.splash();
       else this.audio.footstep();
-      // Footsteps carry a couple of metres: drones right next to you turn to look.
-      this.drones.noise(this.player.position, 2.4);
+      // Footsteps carry a couple of metres: anything right next to you turns to look.
+      this.senses.noise(this.player.position, 'step');
     };
     this.player.onDash = (p, dir) => {
       this.audio.dash();
-      this.drones.noise(p, 7);
+      this.senses.noise(p, 'dash');
       for (let i = 0; i < 12; i++)
         this.dust.emit(p.x + (Math.random() - 0.5) * 0.5, 0.15, p.z + (Math.random() - 0.5) * 0.5, -dir.x * 2 + (Math.random() - 0.5) * 2, 0.6 + Math.random(), -dir.z * 2 + (Math.random() - 0.5) * 2, 0.6);
     };
@@ -363,6 +366,7 @@ export class Game {
     this.flora = new Flora(this.station, this.scene);
     this.tether = new Tether(this.scene);
     this.drones = new Drones(this.scene, this.station.collision, this.lights.sources);
+    this.senses.register(this.drones);
     this.security = new Security(this.station.level('north'), this.drones);
     this.wireHazards();
 
@@ -975,7 +979,7 @@ export class Game {
     this.weldNoise -= dt;
     if (weld.welding && this.weldNoise <= 0) {
       this.weldNoise = 0.5;
-      this.drones.noise(this.player.position, 6);
+      this.senses.noise(this.player.position, 'weld');
     }
     // Welder discharge: click with nothing to weld and a drone in arm's reach stuns it, at the cost of heat.
     if (controlling && this.toolIndex === TOOL_WELDER && !weld.target && input.mousePressed(0)) this.welderStun();
@@ -995,7 +999,14 @@ export class Game {
       los,
       controlling && here?.id === 'north',
     );
-    this.drones.update(dt, t, { player: this.player.position, lampOn: this.flashlight.on || scanning, chunk: controlling ? (here?.id ?? null) : null, los });
+    const stimuli = {
+      player: this.player.position,
+      lampOn: this.flashlight.on || scanning,
+      chunk: controlling ? (here?.id ?? null) : null,
+      los,
+      inBeam: (p: THREE.Vector3) => this.flashlight.inBeam(p, this.player.position, 9),
+    };
+    this.drones.update(dt, t, stimuli);
     if (this.hazards.draining && this.player.oxygen < 35) {
       this.o2AlarmTimer -= dt;
       if (this.o2AlarmTimer <= 0) {
@@ -1074,7 +1085,7 @@ export class Game {
       return;
     }
     this.drones.stun(d);
-    this.drones.noise(this.player.position, 8);
+    this.senses.noise(this.player.position, 'zap');
     this.audio.zap(0.9);
     this.rig.shake(0.2);
     this.state.chronicle.record('stealth', 'Stunned a drone with the welder', { pressure: 1 }, { once: 'drone_weld_stun' });

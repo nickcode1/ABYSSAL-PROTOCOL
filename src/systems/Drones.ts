@@ -1,21 +1,16 @@
 import * as THREE from 'three';
 import type { CollisionWorld } from '../core/Collision';
-import type { ChunkId } from '../data/maps';
 import { hdr, stepped, toon } from '../graphics/materials';
 import { PAL } from '../graphics/PixelTextureGenerator';
 import type { LightSource } from '../world/LightPool';
 import type { Level } from '../world/Level';
 import { BurstParticles } from '../world/Particles';
+import { DRONE_SENSES, hears, type Listener, type NoiseKind, perceives, sightRange, type Stimuli } from './Senses';
 
 const PATROL_SPEED = 2.2;
 const HUNT_SPEED = 4.4;
-/** Sight range with the diver's lamp off / on (world units). */
-const SIGHT_DARK = 3.5;
-const SIGHT_LIT = 7;
-/** Cosine of the sight cone's half-angle (about 53°). */
-const SIGHT_COS = 0.6;
-/** Heat: anything this close is sensed, lamp or not. */
-const HEAT_RANGE = 1.8;
+/** Cosine of the sight cone's half-angle (about 53°), from the shared sense profile. */
+const SIGHT_COS = DRONE_SENSES.sight!.cos;
 const STUN_TIME = 5.5;
 /** How long a lone drone keeps hunting after losing you. */
 const HUNT_MEMORY = 6;
@@ -50,19 +45,10 @@ export interface Drone {
   lastSeen: THREE.Vector3 | null;
 }
 
-export interface DroneSenses {
-  player: THREE.Vector3;
-  /** Lamp or scanner beam on: drones see twice as far. */
-  lampOn: boolean;
-  /** Which wing the diver is in, if they are in control (drones only sense their own wing). */
-  chunk: ChunkId | null;
-  los: (a: THREE.Vector3, b: THREE.Vector3) => boolean;
-}
-
 /**
  * Hazard-lockdown drones (DESIGN.md §6, M5 step 9b): the station's
  * maintenance and security units, patrolling dark wings since hull pressure
- * dropped. One shared sense model:
+ * dropped. They sense through the shared model in `Senses.ts` (M6 §3.1):
  * - **sight**: a cone in front, short in the dark, twice as long if your lamp
  *   (or scanner beam) is on — drawn on the floor so you can read it;
  * - **hearing**: footsteps nearby, dashes, welding and pingers make it go and look;
@@ -71,7 +57,7 @@ export interface DroneSenses {
  * drones hunt on their own and give up a few seconds after losing you.
  * Never lethal: a hunting drone zaps (knockback and suit damage).
  */
-export class Drones {
+export class Drones implements Listener {
   readonly list: Drone[] = [];
   readonly sparks: BurstParticles;
   onSpot?: (d: Drone) => void;
@@ -224,7 +210,7 @@ export class Drones {
     let n = 0;
     for (const d of this.list) {
       if (d.mode === 'docked' || d.mode === 'stunned' || d.mode === 'dead') continue;
-      if (Math.hypot(d.pos.x - pos.x, d.pos.z - pos.z) > radius) continue;
+      if (!hears(DRONE_SENSES, d.pos, pos, radius)) continue;
       d.mode = 'lured';
       d.lure = pos.clone().setY(1.5);
       d.lureT = secs;
@@ -234,10 +220,10 @@ export class Drones {
   }
 
   /** A sound (footstep, dash, welder): patrolling drones in earshot turn and investigate. Hunters ignore it. */
-  noise(pos: THREE.Vector3, radius: number): void {
+  hear(pos: THREE.Vector3, radius: number, _kind?: NoiseKind): void {
     for (const d of this.list) {
       if (d.mode !== 'patrol' && !(d.mode === 'lured' && d.lureT < INVESTIGATE)) continue;
-      if (Math.hypot(d.pos.x - pos.x, d.pos.z - pos.z) > radius) continue;
+      if (!hears(DRONE_SENSES, d.pos, pos, radius)) continue;
       d.mode = 'lured';
       d.lure = pos.clone().setY(1.5);
       d.lureT = INVESTIGATE;
@@ -265,11 +251,11 @@ export class Drones {
   // Per frame
   // ---------------------------------------------------------------------------
 
-  update(dt: number, t: number, sense: DroneSenses): void {
+  update(dt: number, t: number, sense: Stimuli): void {
     this.sparks.update(dt);
     const st = stepped(t, 10);
     const pp = sense.player;
-    const sight = sense.lampOn ? SIGHT_LIT : SIGHT_DARK;
+    const sight = sightRange(DRONE_SENSES, sense.lampOn);
     for (const d of this.list) {
       const rotors = d.group.userData.rotors as THREE.Mesh[];
       if (d.mode === 'dead') continue;
@@ -324,12 +310,8 @@ export class Drones {
       // Senses: sight cone (range set by your lamp), heat underneath.
       const awake = d.mode === 'patrol' || d.mode === 'lured' || d.mode === 'hunt';
       if (present && awake) {
-        const dx = pp.x - d.pos.x;
-        const dz = pp.z - d.pos.z;
-        const dist = Math.hypot(dx, dz);
-        const ahead = dist > 0 ? (dx * d.heading.x + dz * d.heading.z) / dist : 1;
-        const sees = ((dist < sight && ahead > SIGHT_COS) || dist < HEAT_RANGE) && sense.los(d.pos.clone().setY(0), pp);
-        if (sees) {
+        const dist = Math.hypot(pp.x - d.pos.x, pp.z - d.pos.z);
+        if (perceives(DRONE_SENSES, d.pos, d.heading, sense)) {
           d.lastSeen = pp.clone();
           if (d.mode !== 'hunt') {
             d.lure = null;
