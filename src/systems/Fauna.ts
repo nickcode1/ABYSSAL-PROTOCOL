@@ -15,6 +15,9 @@ export interface Vitrel {
   pos: THREE.Vector3;
   heading: THREE.Vector3;
   alive: boolean;
+  /** Hub stage it wakes at (pressure scaling); until then it doesn't exist (`alive` false, hidden). */
+  wake: number;
+  asleep: boolean;
   phase: number;
   mesh: THREE.Group;
   /** The three lobes and lens: spins as it swims (speed shows its mood). */
@@ -31,6 +34,9 @@ export interface Thermopod {
   pos: THREE.Vector3;
   heading: THREE.Vector3;
   alive: boolean;
+  /** Hub stage it wakes at (pressure scaling); until then it doesn't exist (`alive` false, hidden). */
+  wake: number;
+  asleep: boolean;
   mode: PodMode;
   /** Seconds of steady beam so far (flips at flipTime). */
   lit: number;
@@ -101,6 +107,9 @@ export class Fauna implements Listener {
   readonly nests: Nest[] = [];
   readonly ash: BurstParticles;
   private seeded: number | null = null;
+  /** The stage the last wake pass ran at; and whether some woke-due members are still waiting for you to leave their wing. */
+  private wokeAt = 0;
+  private pending = false;
   private debugAt: { kind: 'vitrel' | 'thermopod'; chunk: ChunkId; c: number; r: number }[] = [];
   // Vitrel (triskel): three hooked glass lobes round a hollow, toothed lens.
   private readonly lobeGeo = new THREE.BoxGeometry(0.34, 0.03, 0.13);
@@ -144,6 +153,8 @@ export class Fauna implements Listener {
     private seed: () => number,
     /** Whether a member is already dead this run. */
     private dead: (id: string) => boolean,
+    /** The hub stage (`GameState.stage`): sets who is awake. */
+    private stage: () => number,
   ) {
     this.ash = new BurstParticles(160, new THREE.Color(0xbfe8e0), 0.12, 0.9, 0.6);
     scene.add(this.ash.points);
@@ -169,7 +180,8 @@ export class Fauna implements Listener {
     this.nests.length = 0;
     this.seeded = seed;
     const rng = mulberry32(hashString(`${seed}:fauna`));
-    for (const [chunk, n] of Object.entries(VITREL.habitat) as [ChunkId, number][]) {
+    for (const [chunk, wakes] of Object.entries(VITREL.habitat) as [ChunkId, number[]][]) {
+      const n = wakes.length;
       const l = this.station.level(chunk);
       const spots: THREE.Vector3[] = [];
       for (let r = 0; r < l.rows; r++)
@@ -188,15 +200,16 @@ export class Fauna implements Listener {
       }
       homes.forEach((home, i) => {
         const count = VITREL.group[0] + Math.floor(rng() * (VITREL.group[1] - VITREL.group[0] + 1));
-        this.addSchool(`${chunk}${i}`, l, home, count, rng);
+        this.addSchool(`${chunk}${i}`, l, home, count, wakes[i], rng);
       });
     }
     this.spawnNests(rng);
     for (const d of this.debugAt) this.place(d.kind, d.chunk, d.c, d.r);
-    this.applyDead();
+    // A fresh seed (new run or a load): everything due is already there, wherever you stand.
+    this.wakeDue(null, true);
   }
 
-  private addSchool(id: string, l: Level, home: THREE.Vector3, count: number, rng: () => number): void {
+  private addSchool(id: string, l: Level, home: THREE.Vector3, count: number, wake: number, rng: () => number): void {
     const gut = hdr(PAL.teal3, 2.4);
     const s: School = {
       id,
@@ -234,13 +247,16 @@ export class Fauna implements Listener {
         rotor.add(tooth);
       }
       g.add(rotor);
+      g.visible = false;
       this.scene.add(g);
       const a = rng() * Math.PI * 2;
       s.members.push({
         id: `vitrel:${id}:${n}`,
         pos: home.clone().add(new THREE.Vector3(Math.cos(a) * 0.6, 0.8, Math.sin(a) * 0.6)),
         heading: new THREE.Vector3(Math.cos(a), 0, Math.sin(a)),
-        alive: true,
+        alive: false,
+        wake: memberWake(wake, n, VITREL.group[0]),
+        asleep: true,
         phase: rng() * Math.PI * 2,
         mesh: g,
         rotor,
@@ -279,8 +295,50 @@ export class Fauna implements Listener {
     for (const m of s.members) m.pos.set(p.x + (Math.random() - 0.5), 0.8, p.z + (Math.random() - 0.5));
   }
 
-  /** Rebuild deaths from run flags (after a load). */
-  applyDead(): void {
+  /**
+   * Pressure scaling (M6 §3.8): wake every member whose stage has come. Never
+   * in the wing you're standing in (`here`): those wait until you leave, so
+   * nothing appears in front of you. `force` (a new run or a load) wakes the
+   * due ones anywhere and puts back to sleep any whose stage hasn't come.
+   */
+  private wakeDue(here: ChunkId | null, force: boolean): void {
+    const stage = this.stage();
+    this.wokeAt = stage;
+    const wake = (m: Vitrel | Thermopod, l: Level, near: THREE.Vector3, y: number): boolean => {
+      if (m.wake > stage) {
+        if (force && !m.asleep) {
+          m.asleep = true;
+          m.alive = false;
+          m.mesh.visible = false;
+        }
+        return false;
+      }
+      if (!m.asleep) return false;
+      if (!force && l.id === here) {
+        this.pending = true;
+        return false;
+      }
+      m.asleep = false;
+      if (this.dead(m.id)) return false;
+      m.alive = true;
+      m.mesh.visible = true;
+      if (!force) {
+        const a = Math.random() * Math.PI * 2;
+        m.pos.set(near.x + Math.cos(a) * 0.8, y, near.z + Math.sin(a) * 0.8);
+      }
+      return true;
+    };
+    this.pending = false;
+    for (const s of this.schools) {
+      const before = this.alive(s);
+      for (const m of s.members) wake(m, s.level, before ? s.center : s.home, 0.8);
+    }
+    for (const n of this.nests) for (const p of n.pods) wake(p, n.level, n.anchor, 0);
+  }
+
+  /** Rebuild deaths from run flags (after a load). `restore` (a load) also resyncs who is awake to the saved stage. */
+  applyDead(restore = false): void {
+    if (restore && this.seeded !== null) this.wakeDue(null, true);
     for (const s of this.schools)
       for (const m of s.members)
         if (m.alive && this.dead(m.id)) {
@@ -297,7 +355,8 @@ export class Fauna implements Listener {
 
   /** Thermopod nests: seeded on warm vents (East Wing steam vents, trench smokers). */
   private spawnNests(rng: () => number): void {
-    for (const [chunk, n] of Object.entries(THERMOPOD.habitat) as [ChunkId, number][]) {
+    for (const [chunk, wakes] of Object.entries(THERMOPOD.habitat) as [ChunkId, number[]][]) {
+      const n = wakes.length;
       const l = this.station.level(chunk);
       const warm = l.vents.filter((v) => (chunk === 'trench' ? v.kind === 'smoker' : v.kind !== 'smoker')).map((v) => v.pos);
       const picks: THREE.Vector3[] = [];
@@ -307,12 +366,12 @@ export class Fauna implements Listener {
       }
       picks.forEach((anchor, i) => {
         const count = THERMOPOD.group[0] + Math.floor(rng() * (THERMOPOD.group[1] - THERMOPOD.group[0] + 1));
-        this.addNest(`${chunk}${i}`, l, anchor, count, rng);
+        this.addNest(`${chunk}${i}`, l, anchor, count, wakes[i], rng);
       });
     }
   }
 
-  private addNest(id: string, l: Level, anchor: THREE.Vector3, count: number, rng: () => number): void {
+  private addNest(id: string, l: Level, anchor: THREE.Vector3, count: number, wake: number, rng: () => number): void {
     const nest: Nest = { id, level: l, anchor: anchor.clone().setY(0), pods: [], ember: hdr(0xff8a3d, 1.8), bask: 0, scanPos: anchor.clone().setY(0) };
     for (let n = 0; n < count; n++) {
       const g = new THREE.Group();
@@ -353,6 +412,7 @@ export class Fauna implements Listener {
         body.add(leg);
       }
       g.add(body);
+      g.visible = false;
       this.scene.add(g);
       const a = rng() * Math.PI * 2;
       const r = 0.6 + rng() * 0.8;
@@ -362,7 +422,9 @@ export class Fauna implements Listener {
         nest,
         pos,
         heading: new THREE.Vector3(Math.cos(a), 0, Math.sin(a)),
-        alive: true,
+        alive: false,
+        wake: memberWake(wake, n, THERMOPOD.group[0]),
+        asleep: true,
         mode: 'idle',
         lit: 0,
         flipT: 0,
@@ -551,6 +613,12 @@ export class Fauna implements Listener {
   update(dt: number, t: number, sense: Stimuli): void {
     const seed = this.seed();
     if (seed !== this.seeded) this.spawnAll(seed);
+    else {
+      const stage = this.stage();
+      // A lower stage than before means a load rolled it back: resync outright.
+      if (stage < this.wokeAt) this.wakeDue(null, true);
+      else if (stage > this.wokeAt || this.pending) this.wakeDue(this.station.chunkAt(sense.player)?.id ?? null, false);
+    }
     this.ash.update(dt);
     const pp = sense.player;
     const st = stepped(t, 10);
@@ -752,11 +820,16 @@ export class Fauna implements Listener {
     const live = this.schools.reduce((n, s) => n + this.alive(s), 0);
     const total = this.schools.reduce((n, s) => n + s.members.length, 0);
     const pods = this.nests.flatMap((n) => n.pods);
-    const modes = this.nests.map((n) => `${n.id}:${n.pods.filter((p) => p.alive).map((p) => (p.mode === 'flipped' ? 'x' : p.mode[0])).join('') || 'dead'}`).join(' ');
-    return `vitrels ${live}/${total} ${this.schools.map((s) => `${s.id}:${this.alive(s) ? s.mode : 'dead'}`).join(' ')} · pods ${pods.filter((p) => p.alive).length}/${pods.length} ${modes}`;
+    const modes = this.nests.map((n) => `${n.id}:${n.pods.filter((p) => p.alive).map((p) => (p.mode === 'flipped' ? 'x' : p.mode[0])).join('') || (n.pods.every((p) => p.asleep) ? 'zz' : 'dead')}`).join(' ');
+    return `stage ${this.stage()} · vitrels ${live}/${total} ${this.schools.map((s) => `${s.id}:${this.alive(s) ? s.mode : s.members.every((m) => m.asleep) ? 'zz' : 'dead'}`).join(' ')} · pods ${pods.filter((p) => p.alive).length}/${pods.length} ${modes}`;
   }
 
   resize(h: number): void {
     this.ash.resize(h);
   }
+}
+
+/** Stage a group member wakes at: the first `base` with the group, then one more per stage. */
+function memberWake(groupWake: number, n: number, base: number): number {
+  return groupWake + Math.max(0, n - base + 1);
 }

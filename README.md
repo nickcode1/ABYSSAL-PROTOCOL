@@ -29,9 +29,10 @@ npm run preview    # serve the production build
 | `?debug&fire=spike_parts_2` | Debug only: set flags *with* their events (unlike `flags`), so story reactions run — e.g. WARDEN beats. |
 | `?debug&warp=8&ending` | Debug only: launch the sub at once (everyone who can boards; `ending=stay` keeps Vance behind) and show the whole ending. |
 | `?debug&term=core` | Debug only: open WARDEN-09's core console (`core`) or the Atrium status console (`status`) right after start. |
-| `?debug&vitrelat=trench:12,7` | Debug only: move a vitrel school onto a cell. Add `&discharge=3&warp=4` to fire a welder discharge into it. |
-| `?debug&thermoat=trench:11,6&aimat=trench:13,6` | Debug only: move a thermopod nest onto a cell and pin the lamp aim on another (hold the beam to flip them). |
-| `?debug&at=trench:12,6&aimat=trench:17,6&fireharpoon=0.3&warp=2.5` | Debug only: equip the harpoon and fire it along the aim after N seconds (here into the trench wall, hauling Vance over). `&harpoonpod` aims at the nearest thermopod instead. |
+| `?debug&stage=3` | Debug only: start at hub stage N (fauna wake by stage: none at 0). `&stageup=T` raises it once after T seconds. |
+| `?debug&stage=3&vitrelat=trench:12,7` | Debug only: move a vitrel school onto a cell. Add `&discharge=3&warp=4` to fire a welder discharge into it. |
+| `?debug&stage=3&thermoat=trench:11,6&aimat=trench:13,6` | Debug only: move a thermopod nest onto a cell and pin the lamp aim on another (hold the beam to flip them). |
+| `?debug&stage=3&at=trench:12,6&aimat=trench:17,6&fireharpoon=0.3&warp=2.5` | Debug only: equip the harpoon and fire it along the aim after N seconds (here into the trench wall, hauling Vance over). `&harpoonpod` aims at the nearest thermopod instead. |
 | `?debug&spikerun=6` | Debug only: run the seated spike after N seconds, as the bridge console would (blockers included). Pair with `&crisis=warden:<variant>` and `&fire=spike_assembled,spike_cipher:<variant>`. |
 | `?debug&interfere=0.8` | Debug only: drop an interference zone of that strength (0–1, radius 14) where the diver starts. |
 | `?debug&talk=toby` | Debug only: open a crew member's dialogue remotely right after start. |

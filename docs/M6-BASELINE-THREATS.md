@@ -101,6 +101,7 @@ WARDEN is installed in every run (it was put there to contain Bathys), so it mus
 ### 3.8 Pressure
 - Spawn caps and patrol counts are set by hub stage (`GameState.stage`): at stage 0 the Atrium and the first wings are quiet.
 - Escalation beats can add threats (as WARDEN's beat 3 adds a patrol), never a timer.
+- **Built (step 5):** every fauna group carries the stage it wakes at (`habitat` in `data/fauna.ts` lists one wake stage per group), and members past a group's first three join one stage later each. Stage 0 has no fauna anywhere. Stage 1 (the Atrium aftershock): one trench school and one East Wing nest, three each. Stage 2 (core surge, dock drain or WARDEN's blackout): the second trench school, the dock school and the trench smoker nest, plus fourth members. Stage 3 brings the second East Wing nest and fifth members; stage 4 the last stragglers. Whatever wakes in the wing you're standing in waits until you leave it, so nothing appears in front of you. A new run or a load wakes everything due at once. Drone patrols are unchanged (WARDEN's beats already set them). Thermopod bites softened from 7 suit damage every 1.6 s to 5 every 2.2 s. Debug: `&stage=N` starts at stage N; `&stageup=T` raises it once after T s; the debug tag shows the stage and `zz` for groups still asleep.
 
 ---
 
@@ -140,7 +141,7 @@ WARDEN is installed in every run (it was put there to contain Bathys), so it mus
 | 3 | ✅ **Vitrels**: schools, light attraction, nips, heat weakness (welder kills the burst), Databank | M | 1 | Lamp off and still loses them; a pinger pulls them; one discharge kills the school in its burst. |
 | 4 | ✅ **Thermopods**: warm clustering, beam aversion, flipping under a held beam, heat immunity, blocking, bites in the dark, Databank | M | 1 | Lit aside from a corridor; held beam flips one; welder does nothing to it; bite only when unlit; cluster reads hot in THERMAL. |
 | 4b | ✅ **Harpoon**: dive-locker pickup, bolt, creature kills (glances off upright thermopods), surface haul with collision, reload, noise | M | 3, 4 | Kills a vitrel and a flipped thermopod; hauls across open floor and water; never through a sealed door or pit. |
-| 5 | **Pressure scaling** by hub stage and beats | S | 3, 4 | Stage 0 quiet; caps rise with stage; nothing spawns in your room. |
+| 5 | ✅ **Pressure scaling** by hub stage and beats | S | 3, 4 | Stage 0 quiet; caps rise with stage; nothing spawns in your room. |
 | 6 | **Cracked visor**: overlay, narrowed light, two stages, patch | S | — | Hits crack it; patch restores; survives save/load. |
 | 7 | **Minimap tracker**: earned at sonar, blips, interference lies | S | 3 | Moving things blip, still things don't; false blips scale with field. |
 | 8 | **Crew standoff** plus med-packs (heal crew or yourself) | M | — | Each resolution path works; never the only route; Chronicle and trust react. |

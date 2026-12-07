@@ -16,9 +16,17 @@ export interface SpeciesDef {
   /** What Vance calls it. */
   common: string;
   senses: SenseProfile;
-  /** Wings it lives in, and how many groups each holds (before pressure scaling). */
-  habitat: Partial<Record<ChunkId, number>>;
-  /** Members per group. */
+  /**
+   * Wings it lives in: one entry per group, the hub stage (`GameState.stage`)
+   * that group wakes at (pressure scaling, M6 §3.8). Nothing lives anywhere
+   * at stage 0.
+   */
+  habitat: Partial<Record<ChunkId, number[]>>;
+  /**
+   * Members per group. The first `group[0]` wake with the group; each one
+   * past that joins a stage later (a school of 5 that wakes at stage 1 is
+   * 3 strong, then 4 at stage 2, 5 at stage 3).
+   */
   group: [number, number];
 }
 
@@ -35,7 +43,7 @@ export const VITREL: SpeciesDef = {
   common: 'vitrel',
   // No dark sight: lamp off and keep still and they lose you.
   senses: { sight: { dark: 0, lit: 7, cos: -1 }, hearing: 1.2, light: 'drawn' },
-  habitat: { trench: 2, south: 1 },
+  habitat: { trench: [1, 2], south: [2] },
   group: [3, 5],
 };
 
@@ -80,7 +88,7 @@ export const THERMOPOD: SpeciesDef = {
   latin: 'Thermopoda erebensis',
   common: 'thermopod',
   senses: { heat: 2.4, hearing: 1, light: 'flees' },
-  habitat: { east: 2, trench: 1 },
+  habitat: { east: [1, 3], trench: [2] },
   group: [3, 5],
 };
 
@@ -98,8 +106,8 @@ export const THERMO_TUNE = {
   flipHold: 4.5,
   /** Bite (only unlit): reach, suit damage, cooldown. */
   biteReach: 0.75,
-  biteDamage: 7,
-  biteCooldown: 1.6,
+  biteDamage: 5,
+  biteCooldown: 2.2,
   /** Seconds it investigates a vibration. */
   investigate: 2.2,
   /** Body temperature the THERMAL scan reads (°C): fed on vent heat, it runs hot. */

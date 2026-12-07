@@ -380,7 +380,7 @@ export class Game {
     this.harpoon = new Harpoon(this.scene);
     this.drones = new Drones(this.scene, this.station.collision, this.lights.sources);
     this.senses.register(this.drones);
-    this.fauna = new Fauna(this.scene, this.station, () => this.state.run.seed, (id) => this.state.has(`fauna_dead:${id}`));
+    this.fauna = new Fauna(this.scene, this.station, () => this.state.run.seed, (id) => this.state.has(`fauna_dead:${id}`), () => this.state.stage);
     this.senses.register(this.fauna);
     this.security = new Security(this.station.level('north'), this.drones);
     this.wireHazards();
@@ -479,6 +479,16 @@ export class Game {
       // ?rejoin=thorne,toby (or ?rejoin= for neither) overrides the seeded rejoin roll.
       const rj = params.get('rejoin');
       if (rj !== null) this.state.crisis.human.rejoin = { thorne: rj.includes('thorne'), toby: rj.includes('toby') };
+      // ?stage=N starts at hub stage N, silently (fauna pressure tests); ?stageup=T advances it once after T seconds, with its event.
+      const st0 = Number(params.get('stage') ?? 0);
+      if (st0 > 0) {
+        this.state.stage = Math.min(st0, STAGES.length - 1);
+        this.hud.setStage(this.state.stage, false);
+        this.station.stageIntensity = 1 + this.state.stage * 0.6;
+        this.audio.stage = this.state.stage;
+      }
+      const stUp = Number(params.get('stageup') ?? 0);
+      if (stUp > 0) this.after(stUp, () => this.state.advanceStage('DEBUG'));
       const flags = params.get('flags');
       if (flags) {
         for (const f of flags.split(',')) this.state.flags.add(f.trim());
