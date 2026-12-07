@@ -1,5 +1,6 @@
 import type * as THREE from 'three';
 import { CELL, DOOR_CHARS, type ChunkId } from '../data/maps';
+import type { Blip } from '../systems/Tracker';
 import type { Station } from '../world/Station';
 import { $ } from './dom';
 
@@ -29,6 +30,9 @@ const COL = {
   rock: '#283333',
   coral: '#3A4443',
   camera: '#9E2A22',
+  blip: '#E0453A',
+  blipCore: '#FFB8A8',
+  sweep: 'rgba(224, 69, 58, 0.3)',
 };
 
 /**
@@ -142,7 +146,7 @@ export class Minimap {
   }
 
   /** Called every frame; redraws at ~12 FPS (base layer once a second or when a wing is revealed). */
-  update(dt: number, player: THREE.Vector3, aim: THREE.Vector3, crew: THREE.Vector3[], noise = 0): void {
+  update(dt: number, player: THREE.Vector3, aim: THREE.Vector3, crew: THREE.Vector3[], noise = 0, tracker: { blips: Blip[]; range: number } | null = null): void {
     this.baseTimer -= dt;
     if (this.dirty || this.baseTimer <= 0) {
       this.drawBase();
@@ -167,6 +171,7 @@ export class Minimap {
     }
     const x = Math.round(px - ox);
     const y = Math.round(py - oy);
+    if (tracker) this.drawTracker(tracker, x, y, ox, oy);
     // facing tick
     g.fillStyle = COL.player;
     g.fillRect(x - 2, y - 2, 5, 5);
@@ -174,6 +179,32 @@ export class Minimap {
     g.fillStyle = COL.playerCore;
     g.fillRect(x - 1, y - 1, 3, 3);
     if (noise > 0.02) this.drawStatic(noise);
+  }
+
+  /** Motion tracker: a faint range ring with a rotating sweep tick, and a red blip per moving return (ghosts look the same). */
+  private drawTracker(tracker: { blips: Blip[]; range: number }, x: number, y: number, ox: number, oy: number): void {
+    const g = this.ctx;
+    const rPx = (tracker.range / CELL) * PX;
+    g.fillStyle = COL.sweep;
+    const steps = 48;
+    for (let i = 0; i < steps; i++) {
+      const a = (i / steps) * Math.PI * 2;
+      g.fillRect(Math.round(x + Math.cos(a) * rPx), Math.round(y + Math.sin(a) * rPx), 1, 1);
+    }
+    const sweep = (performance.now() / 1000) * 2.2;
+    for (let k = 1; k < rPx; k += 2) g.fillRect(Math.round(x + Math.cos(sweep) * k), Math.round(y + Math.sin(sweep) * k), 1, 1);
+    for (const b of tracker.blips) {
+      const bx = Math.round(((b.x / CELL - this.minC + 0.5) * PX) - ox);
+      const by = Math.round(((b.z / CELL - this.minR + 0.5) * PX) - oy);
+      g.globalAlpha = Math.max(0.25, b.life);
+      g.fillStyle = COL.blip;
+      g.fillRect(bx - 1, by - 1, 3, 3);
+      if (b.life > 0.6) {
+        g.fillStyle = COL.blipCore;
+        g.fillRect(bx, by, 1, 1);
+      }
+    }
+    g.globalAlpha = 1;
   }
 
   /** Interference: speckle, torn scanlines and, in a strong field, the map dropping out to NO SIGNAL. */

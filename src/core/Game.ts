@@ -36,6 +36,7 @@ import { RelayPuzzle } from '../ui/RelayPuzzle';
 import { Terminal } from '../ui/Terminal';
 import { Minimap } from '../ui/Minimap';
 import { Visor } from '../ui/Visor';
+import { TRACKER_RANGE, type Trackable, Tracker } from '../systems/Tracker';
 import { BoardingUI, composeEnding, EndingUI } from '../ui/Boarding';
 import { $, esc } from '../ui/dom';
 import { Exterior } from '../world/Exterior';
@@ -175,6 +176,8 @@ export class Game {
   private readonly visor = new Visor($('hurt'));
   /** Seconds since the last crack (one blow cracks one stage); seconds spent patching at an O₂ station. */
   private crackCd = 0;
+  /** Minimap motion tracker (M6 step 7), earned at the sonar console. */
+  private readonly tracker = new Tracker();
   private patchT = 0;
   /** Persistent research Databank (survives NEW DIVE). */
   readonly databank = new Databank();
@@ -1194,12 +1197,24 @@ export class Game {
     this.hud.tick(dt);
     if (controlling) this.updateHint(scanning);
     this.hud.setVitals(this.player.oxygen, this.player.integrity, this.flashlight.on);
+    const tracking = this.state.has('has_tracker');
+    if (this.mode === 'play') {
+      const things: Trackable[] = tracking
+        ? [
+            ...this.drones.list.map((d) => ({ id: `drone:${d.id}`, pos: d.pos, kind: 'drone' as const })),
+            ...this.fauna.trackables(),
+            ...this.npcs.filter((n) => n.model.root.visible).map((n) => ({ id: `crew:${n.id}`, pos: n.position, kind: 'crew' as const })),
+          ]
+        : [];
+      this.tracker.update(dt, tracking, this.player.position, things, this.interference.level);
+    }
     this.minimap.update(
       dt,
       this.player.position,
       this.player.aimDir,
       this.npcs.filter((n) => this.state.metCrew.has(n.id)).map((n) => n.position),
       this.interference.level,
+      tracking ? { blips: this.tracker.blips, range: TRACKER_RANGE } : null,
     );
     this.hud.setHurt(this.player.hurtFlash * 0.6);
     this.updateVisor(dt);

@@ -127,7 +127,7 @@ export class NorthWing {
       position: release.pos.clone().add(new THREE.Vector3(0, 0, 0.8)),
       range: 2.3,
       promptHeight: 2.2,
-      label: () => (s.has('n3_released') ? 'Sonar console (N-3 released)' : 'N-3 manual release'),
+      label: () => (!s.has('n3_released') ? 'N-3 manual release' : s.has('north_power') && !s.has('has_tracker') ? 'Pull the sonar tracker module' : 'Sonar console'),
       onInteract: () => this.release(),
     });
     const box = n.consoles.get('R')!;
@@ -175,6 +175,15 @@ export class NorthWing {
   private release(): void {
     const g = this.g;
     const s = this.s;
+    if (s.has('n3_released') && s.has('north_power') && !s.has('has_tracker')) {
+      // M6 step 7: with power back, the sonar's short-range motion module pulls out and clips to the suit.
+      s.setFlag('has_tracker');
+      g.audio.itemGet();
+      g.hud.itemGet('tracker', 'MOTION TRACKER', 'Moving things within about 26 m blip red on your minimap. Anything holding still is invisible to it, and interference makes it lie.');
+      s.chronicle.record('explore', 'Pulled the sonar motion tracker', { curiosity: 1 }, { once: 'tracker' });
+      g.save();
+      return;
+    }
     if (s.has('n3_released')) {
       s.toast('Sonar sweep: nothing out there but the trench. And something big, very far down, that the sonar keeps losing.', 'info');
       return;

@@ -81,6 +81,7 @@ A new tool: a compressed-gas bolt on a line, found in the dive locker next to th
 - Acoustic blips on the minimap for moving things within range: drones, fauna, crew walking fast. Stillness is invisible to it, which is the point.
 - Earned rather than given (Decided): a tracker module from the sonar console once North power is on, so the first half of a run is blind.
 - **It lies under interference**: false blips, dropouts, smeared positions, scaled by field strength. Since WARDEN, resonance and reactor zones all cause interference, a corrupted tracker is a symptom shared across crises.
+- **Built (step 7):** `systems/Tracker.ts` plus a layer in `ui/Minimap.ts`. Once North power is on (and N-3 is released), the sonar console's prompt becomes *Pull the sonar tracker module*, which sets `has_tracker`. The minimap then shows a faint 26 m range ring with a sweep arm, and a red blip for each moving drone, vitrel school or thermopod, lingering about 0.9 s after the last movement. Things only register above 0.7 m/s, so thermopods pottering at their nest and anything holding still never show. Crew register only above 2.4 m/s, which today means Toby in a hurry. Under interference, returns drop out (up to half), positions smear (up to 4 m), and ghost blips that look exactly like real ones appear in range, more and more often as the field rises.
 
 ### 3.6 WARDEN-09 as a baseline voice
 WARDEN is installed in every run (it was put there to contain Bathys), so it must speak in every run without giving the crisis away.
@@ -144,7 +145,7 @@ WARDEN is installed in every run (it was put there to contain Bathys), so it mus
 | 4b | ✅ **Harpoon**: dive-locker pickup, bolt, creature kills (glances off upright thermopods), surface haul with collision, reload, noise | M | 3, 4 | Kills a vitrel and a flipped thermopod; hauls across open floor and water; never through a sealed door or pit. |
 | 5 | ✅ **Pressure scaling** by hub stage and beats | S | 3, 4 | Stage 0 quiet; caps rise with stage; nothing spawns in your room. |
 | 6 | ✅ **Cracked visor**: overlay, narrowed light, two stages, patch | S | — | Hits crack it; patch restores; survives save/load. |
-| 7 | **Minimap tracker**: earned at sonar, blips, interference lies | S | 3 | Moving things blip, still things don't; false blips scale with field. |
+| 7 | ✅ **Minimap tracker**: earned at sonar, blips, interference lies | S | 3 | Moving things blip, still things don't; false blips scale with field. |
 | 8 | **Crew standoff** plus med-packs (heal crew or yourself) | M | — | Each resolution path works; never the only route; Chronicle and trust react. |
 | 9 | **WARDEN baseline voice**: roles, bystander lines, debug preview | S | — | WARDEN runs unchanged; `?debug&wardenrole=bystander` plays the other set. |
 | 10 | **Fauna tells for WARDEN** wired as evidence sources | S | 2, 3 | Validator passes; a live tell reads positive under the right mode. |

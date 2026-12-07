@@ -815,6 +815,14 @@ export class Fauna implements Listener {
     if (best) s.home.copy(best);
   }
 
+  /** Moving-thing feed for the motion tracker: one return per live school, one per live thermopod. */
+  trackables(): { id: string; pos: THREE.Vector3; kind: 'fauna' }[] {
+    const out: { id: string; pos: THREE.Vector3; kind: 'fauna' }[] = [];
+    for (const s of this.schools) if (this.alive(s)) out.push({ id: `vitrel:${s.id}`, pos: s.center, kind: 'fauna' });
+    for (const n of this.nests) for (const p of n.pods) if (p.alive) out.push({ id: p.id, pos: p.pos, kind: 'fauna' });
+    return out;
+  }
+
   /** One line for the debug tag. */
   debugReadout(): string {
     const live = this.schools.reduce((n, s) => n + this.alive(s), 0);
