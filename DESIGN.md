@@ -228,7 +228,7 @@ Lore is **layered and optional**: never required to diagnose, always rewarding t
 2. ✅ Art direction and the Docking Bay 04 prologue.
 3. ✅ Art pass: clean image, orthographic camera, lighting, ink outlines, characters, clutter, windows.
 4. ✅ **WARDEN-09 vertical slice**: crisis framework, evidence matrix and journal, `THERMAL_ENV`, scattered crew, interference field, hazard-lockdown drones, decryption spike, finale set piece, endings. Plan: `docs/M5-WARDEN-09.md`.
-5. ▶ Baseline threats: trench fauna, crew standoffs and treatment, cracked visor, minimap tracker, WARDEN as a baseline voice (§6.5).
+5. ▶ Baseline threats: trench fauna, crew standoffs and treatment, cracked visor, minimap tracker, WARDEN as a baseline voice (§6.5). Plan: `docs/M6-BASELINE-THREATS.md`.
 6. Trench Pathogen.
 7. Trench Resonance.
 8. Apex Organism.
