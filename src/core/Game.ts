@@ -48,8 +48,9 @@ import { LightPool } from '../world/LightPool';
 import { OCCLUSION } from '../graphics/materials';
 import { separateActors } from './Collision';
 import { Input } from './Input';
+import { DevPanel, TELEPORT_FALLBACK, type DevHost } from '../ui/DevPanel';
 
-export type Mode = 'title' | 'intro' | 'play' | 'dialogue' | 'terminal' | 'dossier' | 'paused' | 'keypad' | 'relay' | 'respawn' | 'boarding' | 'ending';
+export type Mode = 'title' | 'intro' | 'play' | 'dialogue' | 'terminal' | 'dossier' | 'paused' | 'keypad' | 'relay' | 'respawn' | 'boarding' | 'ending' | 'dev';
 
 export const TOOL_SCANNER = 0;
 export const TOOL_WELDER = 1;
@@ -227,6 +228,10 @@ export class Game {
   private lastDenyToast = -10;
   private sparkTimers: number[];
   private timers: { at: number; fn: () => void }[] = [];
+  /** Developer panel (`?dev` or `?debug`), opened with [`]. */
+  private dev: DevPanel | null = null;
+  /** A `?devjump=` waiting for the run to reach play mode. */
+  private devJump: string | null = null;
   private lastSkitter = -1;
   private lastTrackerPing = -1;
   /** The wing the diver is in right now. */
@@ -484,6 +489,18 @@ export class Game {
       this.audio.start();
       this.audio.setVolume(this.settings.volume);
     });
+    if (this.state.debug || new URLSearchParams(location.search).has('dev')) {
+      const dev = (this.dev = new DevPanel(this.devHost()));
+      const dp = new URLSearchParams(location.search);
+      // ?dev&devjump=m4 starts at a story milestone (once the run is under way); ?devpanel=tools|check opens the panel.
+      const jump = dp.get('devjump');
+      this.devJump = jump;
+      const panel = dp.get('devpanel');
+      if (panel === 'tools' || panel === 'check') this.after(0.1, () => {
+        this.openModal('dev');
+        dev.show(true, panel);
+      });
+    }
     if (this.state.debug) {
       console.info('[ABYSSAL] seed', this.state.run.seed, 'saboteur', this.state.run.saboteur, 'closet', this.state.secrets.closetCode);
       (window as unknown as { __game: Game }).__game = this;
@@ -996,6 +1013,88 @@ export class Game {
     });
   }
 
+  /** What the developer panel can do (see ui/DevPanel.ts). */
+  private devHost(): DevHost {
+    const s = this.state;
+    const g = this;
+    const place = (chunk: ChunkId, c?: number, r?: number) => {
+      const l = g.station.level(chunk);
+      const [fc, fr] = TELEPORT_FALLBACK[chunk];
+      const pos = c !== undefined && r !== undefined ? l.cellCenter(c, r) : (l.checkpoints[0]?.clone().setY(0) ?? l.cellCenter(fc, fr));
+      g.player.position.copy(pos);
+      g.player.velocity.set(0, 0, 0);
+      g.checkpoint.copy(pos);
+      g.rig.snapTo(pos);
+    };
+    const quietStage = (n: number) => {
+      s.stage = Math.max(0, Math.min(n, STAGES.length - 1));
+      g.hud.setStage(s.stage, false);
+      g.station.stageIntensity = 1 + s.stage * 0.6;
+      g.audio.stage = s.stage;
+    };
+    const addFlags = (flags: string[]) => {
+      for (const f of flags) s.flags.add(f);
+      g.story.applyWorld(true);
+      if (g.toolIndex < 0 && g.tools[TOOL_SCANNER].owned) g.toolIndex = TOOL_SCANNER;
+      g.hud.setTools(g.tools, g.toolIndex);
+      g.story.refreshObjective();
+      g.schedules.refresh();
+    };
+    const GIVE: Record<string, string[]> = {
+      welder: ['has_welder'],
+      suit: ['has_suit', 'dive_open'],
+      tether: ['has_tether'],
+      harpoon: ['has_harpoon'],
+      tracker: ['has_tracker'],
+      pingers: ['pinger_a', 'pinger_b', 'pinger_known'],
+      medpacks: ['medpack_a', 'medpack_b', 'medpack_known'],
+    };
+    return {
+      get variant() {
+        return s.crisis.variant;
+      },
+      get stage() {
+        return s.stage;
+      },
+      get here() {
+        return g.currentChunk?.id ?? null;
+      },
+      jump: (flags, stage, at) => {
+        addFlags(flags);
+        if (stage > s.stage) quietStage(stage);
+        if (at) place(at.chunk, at.c, at.r);
+        g.save();
+      },
+      teleport: (chunk) => place(chunk),
+      give: (what) => {
+        if (what === 'heal') {
+          g.player.integrity = 100;
+          g.player.oxygen = 100;
+          s.clearFlag('visor_crack_1');
+          s.clearFlag('visor_crack_2');
+          return;
+        }
+        addFlags(GIVE[what]);
+      },
+      setStage: (n, withEvent) => {
+        if (withEvent) s.advanceStage('DEV');
+        else quietStage(n);
+      },
+      forceStandoff: () => g.story.standoff.devForce(),
+      spawn: (kind) => {
+        const here = g.currentChunk;
+        if (!here) return;
+        if (s.stage < 3) quietStage(3);
+        const [c, r] = g.station.localCell(here, g.player.position);
+        g.fauna.debugPlace(kind, here.id, c + 3, r);
+        s.toast(`DEV: ${kind}s moved next to you (hub stage ${s.stage}; ${kind === 'vitrel' ? 'trench and dock' : 'East Wing and trench'} groups only)`, 'info');
+      },
+      crackVisor: () => s.setFlag(s.has('visor_crack_1') ? 'visor_crack_2' : 'visor_crack_1'),
+      save: () => g.save(),
+      toast: (text) => s.toast(text, 'info'),
+    };
+  }
+
   /** The boarding call: choose who goes. Launching ends the run. */
   openBoarding(): void {
     this.openModal('boarding');
@@ -1048,7 +1147,19 @@ export class Game {
     const modeAtStart = this.mode;
 
     // ---- global mode keys ----
-    if (modeAtStart === 'play') {
+    if (modeAtStart === 'play' && this.dev && this.devJump) {
+      this.dev.jumpTo(this.devJump);
+      this.devJump = null;
+    }
+    if (modeAtStart === 'play' && this.dev && input.wasPressed('Backquote')) {
+      this.openModal('dev');
+      this.dev.show(true);
+    } else if (modeAtStart === 'dev') {
+      if (input.wasPressed('Backquote', 'Escape')) {
+        this.dev?.show(false);
+        this.closeModal();
+      }
+    } else if (modeAtStart === 'play') {
       if (input.wasPressed('Escape')) this.setPaused(true);
       else if (input.wasPressed('Tab', 'KeyM')) {
         this.openModal('dossier');
@@ -1075,7 +1186,7 @@ export class Game {
     }
 
     this.updateFps(dt);
-    if (this.mode === 'paused') return;
+    if (this.mode === 'paused' || this.mode === 'dev') return;
     this.t += dt;
     this.state.elapsed += dt;
     const t = this.t;
@@ -1102,7 +1213,8 @@ export class Game {
     const here = this.currentChunk;
     const [pc, pr] = here ? this.station.localCell(here, this.player.position) : [0, 0];
     const wading = !!here && here.isWading(pc, pr);
-    this.player.speedScale = wading ? 0.62 : 1;
+    this.player.speedScale = (wading ? 0.62 : 1) * (this.dev?.toggles.fast ? 1.8 : 1);
+    this.player.god = !!this.dev?.toggles.god;
     this.player.update(dt, controlling ? input : null, aim, collision);
     for (const n of this.npcs) {
       n.attendTo = controlling && n.position.distanceTo(this.player.position) < 2.9 ? this.player.position : null;
@@ -1151,6 +1263,10 @@ export class Game {
     const outside = here?.theme === 'exterior';
     this.hazards.externalDrain = this.flora.drain + (outside ? EXTERIOR_DRAIN : 0) + this.story.endgame.drain(here);
     this.hazards.update(dt, t, this.player);
+    if (this.player.god) {
+      this.player.oxygen = 100;
+      this.player.integrity = 100;
+    }
     this.security.update(
       dt,
       t,

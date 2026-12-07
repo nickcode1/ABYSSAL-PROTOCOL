@@ -41,6 +41,19 @@ npm run preview    # serve the production build
 
 Saves are a single checkpoint slot in localStorage. **NEW DIVE** on the title screen wipes it.
 
+## Developer mode (playtesting)
+
+Open the game with `?dev` (for example `http://localhost:5173/?dev`; any `?debug` URL has it too) and press **`** (backquote) to open the developer panel. The game pauses while it's open; **`** or **Esc** closes it. A small `DEV` chip at the bottom of the screen shows what's switched on and how much of the checklist is ticked.
+
+**Tools tab**
+- **God mode**: knocks still push you, but nothing damages the suit and O₂ never runs out. **Fast move** walks at 1.8×.
+- **Jump to milestone** (M0–M7): adds the story flags a real playthrough has at that point, rebuilds the station from them and saves. M0 is the Atrium with the scanner, M2 the core online, M4 the dock drained (the crew standoff can fire), M6 the spike built with the right cipher, M7 the finale. Jumps only move forward; reload the page to undo one.
+- **Teleport** to any wing, **Give** any tool, pingers, med-packs or a full suit and O₂, set the **hub stage** (quietly, or raise it with its event), and **M6 triggers**: start the standoff now, pull creatures next to you, crack the visor, save.
+
+**Checklist tab**: what to confirm on a playthrough (main route, creatures, gear, the standoff, WARDEN and polish), plus a notes box. Ticks and notes stay in the browser between runs. **Copy report** puts the list and notes on the clipboard to paste back into a chat or issue.
+
+URL shortcuts: `?dev&devjump=m4` starts a new run at a milestone (`m0`…`m7`); `?dev&devpanel=check` opens the panel on a tab at the start.
+
 ## Controls
 
 | Input | Action |
@@ -57,6 +70,7 @@ Saves are a single checkpoint slot in localStorage. **NEW DIVE** on the title sc
 | 1–3 / Wheel | Switch multi-tool module (1 Scanner, 2 Arc Welder, 3 Mag-Tether). The Hydro-Suit is passive |
 | Drones | Their floor cone shows what they see: it doubles with your lamp on. Footsteps close by, dashes and welding draw them. Tether one to knock it down, then latch it again up close to rip its battery out (it stays down; the battery is a power cell). Welder: click a drone at arm's reach to stun it (spikes the heat needle) |
 | G | Throw a pinger (acoustic decoy, made at the M-1 fabricator): drones go to look |
+| ` | Developer panel (only with `?dev` or `?debug`) |
 | H | Use a med-pack (made at the M-1 fabricator once Rostova is free): restores suit integrity |
 | Tab / M | Field dossier; inside it, 1 / 2 / 3 switch between the dossier, the evidence journal (mark evidence confirmed / ruled out / planted and watch the protocols narrow) and the research Databank |
 | Esc | Pause and settings: resolution (960×540 / 640×360 pixel grid), optional retro dithering and CRT scanlines (off by default), shadows, FPS, volume |

@@ -549,6 +549,18 @@ export class Standoff {
     s.toast('Med-pack: suit integrity restored.', 'success');
   }
 
+  /** Developer panel: start the standoff now, wherever Vance is (still only once the loop exists). */
+  devForce(): string {
+    const w = this.who;
+    if (w) return `already running: ${CREW[w.crew].short} at ${this.doorName(w.site)} (${this.ended ?? 'active'})`;
+    if (!this.loopClosed()) return 'needs the dock loop first (jump to M4: dock drained)';
+    const crew = this.pickCrew();
+    if (!crew) return 'nobody is free to stand guard yet';
+    const site: StandoffSite = pick(mulberry32(this.s.run.seed ^ hashString('standoff-site')), ['y', 's'] as const);
+    this.s.setFlag(`standoff:${crew}:${site}`);
+    return `${CREW[crew].short} welds ${this.doorName(site)}`;
+  }
+
   /** Debug: act out a resolution (`?standoffdo=`). */
   debugDo(what: string): void {
     const s = this.s;

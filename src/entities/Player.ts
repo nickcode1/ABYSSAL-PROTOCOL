@@ -35,6 +35,8 @@ export class Player {
   oxygen = 100;
   /** Movement multiplier (wading through flood water). */
   speedScale = 1;
+  /** Developer god mode: knocks still push, but do no damage. */
+  god = false;
   hurtFlash = 0;
   /** Any knock that hurt (the game cracks the visor on hard ones). */
   onHit?: (damage: number) => void;
@@ -123,6 +125,7 @@ export class Player {
     if (dir.lengthSq() < 1e-4) dir.set(0, 0, 1);
     dir.normalize();
     this.velocity.addScaledVector(dir, force);
+    if (this.god) damage = 0;
     this.integrity = Math.max(0, this.integrity - damage);
     this.hurtFlash = 1.2;
     this.onHit?.(damage);
