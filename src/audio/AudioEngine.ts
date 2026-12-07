@@ -534,6 +534,99 @@ export class AudioEngine {
     setTimeout(() => this.beep(1350, 0.04, 0.045, 'triangle'), 45);
   }
 
+  /** Filtered noise burst (shared by the M6 cues). */
+  private burst(type: BiquadFilterType, from: number, to: number, peak: number, dur: number, delay = 0): void {
+    if (!this.ctx) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime + delay;
+    const src = this.noiseSource();
+    const f = ctx.createBiquadFilter();
+    f.type = type;
+    f.frequency.setValueAtTime(from, t);
+    f.frequency.exponentialRampToValueAtTime(to, t + dur);
+    const g = ctx.createGain();
+    this.env(g, t, 0.004, peak, dur);
+    src.connect(f).connect(g).connect(this.sfx);
+    src.start(t, Math.random() * 1.5);
+    src.stop(t + dur + 0.05);
+  }
+
+  /** A falling sine (thumps, drops). */
+  private drop(from: number, to: number, peak: number, dur: number, type: OscillatorType = 'sine', delay = 0): void {
+    if (!this.ctx) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime + delay;
+    const o = ctx.createOscillator();
+    o.type = type;
+    o.frequency.setValueAtTime(from, t);
+    o.frequency.exponentialRampToValueAtTime(to, t + dur);
+    const g = ctx.createGain();
+    this.env(g, t, 0.005, peak, dur);
+    o.connect(g).connect(this.sfx);
+    o.start(t);
+    o.stop(t + dur + 0.05);
+  }
+
+  /** Harpoon: a pneumatic thunk and the line paying out. */
+  harpoonFire(): void {
+    this.drop(140, 45, 0.35, 0.22);
+    this.burst('bandpass', 2600, 700, 0.22, 0.28);
+  }
+
+  /** Harpoon bolt punching through a creature: a wet, short crunch. */
+  harpoonHit(): void {
+    this.burst('lowpass', 1800, 240, 0.3, 0.12);
+    this.drop(220, 90, 0.2, 0.1, 'triangle');
+  }
+
+  /** A thermopod bite in the dark: a dry clack of stilts and a crunch. */
+  podBite(): void {
+    for (let i = 0; i < 3; i++) this.burst('highpass', 3200, 2200, 0.16, 0.03, i * 0.035);
+    this.burst('lowpass', 1200, 200, 0.28, 0.16, 0.1);
+  }
+
+  /** A thermopod flipping belly-up: a hollow plate knock. */
+  podFlip(): void {
+    this.drop(420, 160, 0.2, 0.14, 'triangle');
+    this.burst('bandpass', 900, 500, 0.12, 0.1);
+  }
+
+  /** Thermopods scattering from the beam: a quick patter of stilts. */
+  skitter(volume: number): void {
+    if (volume < 0.03) return;
+    for (let i = 0; i < 6; i++) this.burst('highpass', 4200, 3000, 0.08 * volume, 0.02, i * 0.03 + Math.random() * 0.02);
+  }
+
+  /** The visor cracking: a glassy snap and a thin ring. */
+  visorCrack(hard: boolean): void {
+    this.burst('highpass', 6000, 2500, hard ? 0.4 : 0.28, 0.09);
+    this.drop(hard ? 2400 : 3100, hard ? 1500 : 2600, 0.06, hard ? 0.6 : 0.4, 'triangle', 0.02);
+  }
+
+  /** The visor patched at an O₂ station: sealant hiss and a settle. */
+  visorPatch(): void {
+    this.burst('highpass', 3000, 5000, 0.12, 0.45);
+    this.beep(660, 0.06, 0.05, 'triangle');
+  }
+
+  /** Motion tracker contact: the classic soft rising ping. */
+  trackerPing(): void {
+    this.drop(1150, 1260, 0.05, 0.12, 'sine');
+  }
+
+  /** A med-pack: foam hiss, then two soft tones. */
+  medpack(): void {
+    this.burst('bandpass', 2400, 4200, 0.16, 0.35);
+    this.beep(740, 0.1, 0.05, 'triangle');
+    setTimeout(() => this.beep(988, 0.14, 0.05, 'triangle'), 110);
+  }
+
+  /** A weld spitting shut on a bulkhead (standoffs). */
+  weldSeal(): void {
+    this.zap(0.6);
+    this.drop(90, 50, 0.3, 0.35);
+  }
+
   /** Wading footstep: a low slosh instead of a metal ring. */
   splash(): void {
     if (!this.ctx) return;

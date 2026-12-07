@@ -158,7 +158,14 @@ WARDEN is installed in every run (it was put there to contain Bathys), so it mus
 | 8 | ✅ **Crew standoff** plus med-packs (heal crew or yourself) | M | — | Each resolution path works; never the only route; Chronicle and trust react. |
 | 9 | ✅ **WARDEN baseline voice**: roles, bystander lines, debug preview | S | — | WARDEN runs unchanged; `?debug&wardenrole=bystander` plays the other set. |
 | 10 | ✅ **Fauna tells for WARDEN** wired as evidence sources | S | 2, 3 | Validator passes; a live tell reads positive under the right mode. |
-| 11 | **Polish**: sounds, Databank art, screenshots, a run per WARDEN variant | S | all | Review screenshots; each variant still plays end to end. |
+| 11 | ✅ **Polish**: sounds, Databank art, screenshots, a run per WARDEN variant | S | all | Review screenshots; each variant still plays end to end. |
+
+**Built (step 11):**
+- **Sounds** (`AudioEngine`, all synthesised like the rest): harpoon fire (a pneumatic thunk) and hit (a wet crunch); thermopod bite (a stilt clack and a crunch), flip (a hollow plate knock) and scatter (a patter of stilts as they run from the beam, through the new `Fauna.onScatter`); visor crack (a glassy snap, sharper on the second stage) and patch (a sealant hiss); a motion-tracker ping when a new contact shows (ghost contacts ping too); a med-pack hiss; and a weld seal when a standoff starts.
+- **Databank art** (`ui/databankArt.ts`): 96×56 pixel plates drawn in code on a scanner field, scaled up crisp in the entry. The vitrel plate shows the three hooked glass lobes round the toothed mouth and the lamp it hunts. The thermopod plate shows the hex dome on twelve stilts with ember pores, plus an inset of the flipped belly with its soft red core. `?debug&dbadd=vitrel,thermopod&dossier=databank` shows them.
+- **A run per WARDEN variant** (headless, seed 7, `&crisis=warden:<variant>`): Scuttle, Lockdown and Mimic each loaded the opening, triggered the standoff at stage 2 (Sato, compromised, at W-1), killed WARDEN with the right cipher (`DOWN`), counted a failure with a wrong cipher (`fails=1`, bridge sealed), and composed the ending, with no console errors. This is a scripted smoke run through the debug hooks, not a hands-on play-through.
+- **Screenshots** reviewed: vitrels drawn to the lamp with a stage-2 visor crack and a tracker blip; the standoff guard and dialogue; the stunned guard with the med-pack choice; the Databank plates.
+
 
 Suggested order: 1 → 2 → 3 → 4 → 4b → 5 → 6 → 7 → 9 → 10 → 8 → 11.
 

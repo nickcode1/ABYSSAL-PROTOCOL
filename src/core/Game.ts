@@ -227,6 +227,8 @@ export class Game {
   private lastDenyToast = -10;
   private sparkTimers: number[];
   private timers: { at: number; fn: () => void }[] = [];
+  private lastSkitter = -1;
+  private lastTrackerPing = -1;
   /** The wing the diver is in right now. */
   currentChunk: Level | null = null;
   private o2AlarmTimer = 0;
@@ -519,6 +521,8 @@ export class Game {
       // ?talk=<crew id> opens that crew member's dialogue remotely (intercom-style) right after start.
       const talk = params.get('talk') as CrewId | null;
       if (talk && CREW[talk]) this.after(0.2, () => this.talkRemote(talk));
+      // ?dbadd=vitrel,thermopod catalogues Databank entries (art checks; persists like a real scan).
+      for (const id of (params.get('dbadd') ?? '').split(',').filter(Boolean)) this.databank.add(id);
       const page = params.get('dossier') as DossierPage | null;
       if (page && ['field', 'evidence', 'databank'].includes(page)) this.after(0.1, () => { this.openModal('dossier'); this.dossier.show(page); });
       const sm = SCAN_MODES.find((m) => m.tag === params.get('scanmode')?.toUpperCase());
@@ -862,7 +866,7 @@ export class Game {
     };
     this.fauna.onKill = (v) => this.state.setFlag(`fauna_dead:${v.id}`);
     this.harpoon.onFire = () => {
-      this.audio.tetherFire();
+      this.audio.harpoonFire();
       this.rig.shake(0.12);
       this.senses.noise(this.player.position, 'harpoon');
     };
@@ -872,7 +876,7 @@ export class Game {
       if (this.state.setFlag('hint_harpoon_haul')) this.state.toast('The bolt bit — the line hauls you across. Anything solid in the way stops you short.', 'info');
     };
     this.harpoon.onKill = () => {
-      this.audio.nip();
+      this.audio.harpoonHit();
       this.state.chronicle.record('hazard', 'Harpooned a trench creature', { recklessness: 1 }, { once: 'harpoon_kill' });
     };
     this.harpoon.onGlance = () => this.audio.beep(320, 0.06, 0.06, 'square');
@@ -886,14 +890,21 @@ export class Game {
     };
     this.fauna.onBite = (from) => {
       this.player.knockback(from, 6, THERMO_TUNE.biteDamage);
-      this.audio.hurt();
+      this.audio.podBite();
+      this.audio.impact(0.25);
       this.rig.shake(0.25);
       this.state.chronicle.record('hazard', 'Bitten by a thermopod in the dark', { recklessness: 1 }, { once: 'thermopod_bite' });
       if (this.state.setFlag('hint_thermopod'))
         this.state.toast('THERMOPOD — it bit you in the dark. They hate the lamp: light them and they scatter. Hold the beam on one and it flips over.', 'warn');
     };
+    this.fauna.onScatter = (_p, d) => {
+      if (this.t - this.lastSkitter > 0.25) {
+        this.lastSkitter = this.t;
+        this.audio.skitter(Math.max(0, 1 - d / 14));
+      }
+    };
     this.fauna.onFlip = (p) => {
-      this.audio.beep(240, 0.12, 0.06, 'square');
+      this.audio.podFlip();
       if (p.nest.level.id === this.currentChunk?.id && this.state.setFlag('hint_thermopod_flip'))
         this.state.toast('It flipped! The belly is soft — a welder discharge kills it before it rights itself.', 'info');
     };
@@ -1213,7 +1224,13 @@ export class Game {
             ...this.npcs.filter((n) => n.model.root.visible).map((n) => ({ id: `crew:${n.id}`, pos: n.position, kind: 'crew' as const })),
           ]
         : [];
+      const before = this.tracker.blips.length;
       this.tracker.update(dt, tracking, this.player.position, things, this.interference.level);
+      // A soft ping when a new contact shows (ghosts ping too: the tracker can't tell).
+      if (this.tracker.blips.length > before && this.t - this.lastTrackerPing > 0.7) {
+        this.lastTrackerPing = this.t;
+        this.audio.trackerPing();
+      }
     }
     this.minimap.update(
       dt,
@@ -1364,8 +1381,7 @@ export class Game {
     if (now >= 2) return;
     this.crackCd = 1.5;
     s.setFlag(now === 0 ? 'visor_crack_1' : 'visor_crack_2');
-    this.audio.beep(1900, 0.05, 0.05, 'square');
-    this.audio.beep(1400, 0.09, 0.04, 'square');
+    this.audio.visorCrack(now === 1);
     s.chronicle.record('hazard', now === 0 ? 'Cracked the visor' : 'Splintered the visor', { recklessness: 1 });
     if (s.setFlag('hint_visor'))
       s.toast('VISOR CRACKED — your light is narrower. Any O₂ station patches it while you refill.', 'warn');
@@ -1381,7 +1397,7 @@ export class Game {
       if (this.patchT >= 1) {
         this.patchVisor();
         this.state.toast('Visor patched at the O₂ station.', 'success');
-        this.audio.beep(880, 0.08, 0.05, 'triangle');
+        this.audio.visorPatch();
       }
     } else this.patchT = 0;
     const now = this.visorCrack;

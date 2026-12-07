@@ -2451,3 +2451,18 @@ kbd {
     radial-gradient(ellipse at 12% 78%, rgba(190, 220, 214, 0.16), transparent 32%),
     radial-gradient(ellipse at 50% 50%, transparent 58%, rgba(4, 10, 12, 0.5) 100%);
 }
+
+/* ---- Databank plates (creature entries) ---- */
+.db-entry.has-art::after {
+  content: '';
+  display: block;
+  clear: both;
+}
+.db-art {
+  float: right;
+  width: calc(var(--px) * 96);
+  height: calc(var(--px) * 56);
+  margin: 0 0 calc(var(--px) * 2) calc(var(--px) * 4);
+  image-rendering: pixelated;
+  border: var(--px) solid #2c4a44;
+}

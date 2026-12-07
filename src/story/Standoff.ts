@@ -231,7 +231,7 @@ export class Standoff {
     const w = this.who;
     if (f.startsWith('standoff:') && w) {
       this.begin(false);
-      g.audio.impact(0.3);
+      g.audio.weldSeal();
       s.toast(`The ${this.doorName(w.site)} bulkhead just sealed. Someone welded it shut from the Atrium side.`, 'warn');
       s.chronicle.record('standoff', `${CREW[w.crew].name} welded the ${this.doorName(w.site)} bulkhead shut`, {}, { npc: w.crew });
       g.save();
@@ -301,7 +301,7 @@ export class Standoff {
     if (!w) return;
     s.clearFlag(s.has('medpack_b') ? 'medpack_b' : 'medpack_a');
     g.npc(w.crew).inert = false;
-    g.audio.uiConfirm();
+    g.audio.medpack();
     s.chronicle.record('medpack', `Used a med-pack on ${CREW[w.crew].name}`, { empathy: 2 }, { npc: w.crew, trust: 6 });
     g.bark(w.crew, 'Ngh… you came back for me. After that.', 3.5);
     if (s.has('standoff_open')) g.schedules.release(w.crew);
@@ -544,7 +544,7 @@ export class Standoff {
     }
     s.clearFlag(s.has('medpack_b') ? 'medpack_b' : 'medpack_a');
     g.player.integrity = 100;
-    g.audio.uiConfirm();
+    g.audio.medpack();
     s.chronicle.record('medpack', 'Used a med-pack on the suit', {}, { once: 'medpack_self' });
     s.toast('Med-pack: suit integrity restored.', 'success');
   }

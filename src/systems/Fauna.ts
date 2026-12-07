@@ -143,6 +143,8 @@ export class Fauna implements Listener {
   onBite?: (from: THREE.Vector3) => void;
   /** A thermopod flipped onto its back under the beam. */
   onFlip?: (p: Thermopod) => void;
+  /** A thermopod starts skittering out of the beam (distance to the diver, for volume). */
+  onScatter?: (p: Thermopod, dist: number) => void;
   /** A thermopod died (set its flag). */
   onPodKill?: (p: Thermopod) => void;
   /** Upright thermopods soaked up a welder discharge. */
@@ -728,6 +730,7 @@ export class Fauna implements Listener {
           p.flipT = H.flipHold;
           this.onFlip?.(p);
         } else {
+          if (p.mode !== 'flee') this.onScatter?.(p, p.pos.distanceTo(pp));
           p.mode = 'flee';
           const away = p.pos.clone().sub(pp).setY(0);
           if (away.lengthSq() < 1e-4) away.set(1, 0, 0);

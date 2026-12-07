@@ -6,6 +6,7 @@ import { TRAITS } from '../state/Chronicle';
 import { $, esc } from './dom';
 import { portrait } from './portraits';
 import { CATEGORY_NAME, DATABANK, type DatabankCategory, type DatabankEntry } from '../data/databank';
+import { databankArt } from './databankArt';
 import { EVIDENCE } from '../crisis/evidence';
 import { MARKS, MARK_LABEL, narrow, type Mark } from '../crisis/journal';
 import { SOURCES } from '../crisis/sources';
@@ -230,8 +231,10 @@ export class Dossier {
         const entries = DATABANK.filter((e) => e.category === cat);
         const rows = entries
           .map((e) => {
-            if (db.has(e.id))
-              return `<div class="db-entry${db.fresh(e.id) ? ' new' : ''}"><b>${esc(e.title)}</b>${db.fresh(e.id) ? ' <span class="db-new">NEW</span>' : ''}<p>${esc(e.text)}</p>${e.note ? `<p class="db-note">▸ ${esc(e.note)}</p>` : ''}</div>`;
+            if (db.has(e.id)) {
+              const art = databankArt(e.id);
+              return `<div class="db-entry${db.fresh(e.id) ? ' new' : ''}${art ? ' has-art' : ''}">${art ? `<img class="db-art" alt="" src="${art}" />` : ''}<b>${esc(e.title)}</b>${db.fresh(e.id) ? ' <span class="db-new">NEW</span>' : ''}<p>${esc(e.text)}</p>${e.note ? `<p class="db-note">▸ ${esc(e.note)}</p>` : ''}</div>`;
+            }
             const samples = e.samples ?? 1;
             const n = samples > 1 ? db.fragments(e) : 0;
             return `<div class="db-entry unknown"><b>${samples > 1 && n > 0 ? `${esc(e.title)} · fragment ${n}/${samples}` : '◇ UNCATALOGUED'}</b></div>`;
