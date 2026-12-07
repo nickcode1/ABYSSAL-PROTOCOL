@@ -43,7 +43,7 @@ Saves are a single checkpoint slot in localStorage. **NEW DIVE** on the title sc
 
 ## Developer mode (playtesting)
 
-Open the game with `?dev` (for example `http://localhost:5173/?dev`; any `?debug` URL has it too) and press **`** (backquote) to open the developer panel. The game pauses while it's open; **`** or **Esc** closes it. A small `DEV` chip at the bottom of the screen shows what's switched on and how much of the checklist is ticked.
+Open the game with `?dev` (for example `http://localhost:5173/?dev`; any `?debug` URL has it too) and press **\`** (backquote) to open the developer panel. The game pauses while it's open; **\`** or **Esc** closes it. A small `DEV` chip at the bottom of the screen shows what's switched on and how much of the checklist is ticked.
 
 **Tools tab**
 - **God mode**: knocks still push you, but nothing damages the suit and O₂ never runs out. **Fast move** walks at 1.8×.
@@ -70,7 +70,7 @@ URL shortcuts: `?dev&devjump=m4` starts a new run at a milestone (`m0`…`m7`); 
 | 1–3 / Wheel | Switch multi-tool module (1 Scanner, 2 Arc Welder, 3 Mag-Tether). The Hydro-Suit is passive |
 | Drones | Their floor cone shows what they see: it doubles with your lamp on. Footsteps close by, dashes and welding draw them. Tether one to knock it down, then latch it again up close to rip its battery out (it stays down; the battery is a power cell). Welder: click a drone at arm's reach to stun it (spikes the heat needle) |
 | G | Throw a pinger (acoustic decoy, made at the M-1 fabricator): drones go to look |
-| ` | Developer panel (only with `?dev` or `?debug`) |
+| \` | Developer panel (only with `?dev` or `?debug`) |
 | H | Use a med-pack (made at the M-1 fabricator once Rostova is free): restores suit integrity |
 | Tab / M | Field dossier; inside it, 1 / 2 / 3 switch between the dossier, the evidence journal (mark evidence confirmed / ruled out / planted and watch the protocols narrow) and the research Databank |
 | Esc | Pause and settings: resolution (960×540 / 640×360 pixel grid), optional retro dithering and CRT scanlines (off by default), shadows, FPS, volume |
