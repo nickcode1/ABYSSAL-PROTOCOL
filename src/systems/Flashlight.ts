@@ -6,6 +6,9 @@ const FLASH_ANGLE = 0.34;
 const SCAN_ANGLE = 0.5;
 const MIN_REACH = 3;
 const MAX_REACH = 12;
+/** Cracked visor (stage 0–2): the lamp cone narrows and falls short (M6 §3.4). */
+const CRACK_ANGLE = [1, 0.75, 0.55];
+const CRACK_REACH = [1, 0.85, 0.7];
 export const SCAN_RANGE = 10;
 
 /** Flashlight core (#DCE8E2) for the real light; spill (#6E827E) for the visible beam haze. */
@@ -33,6 +36,8 @@ export class Flashlight {
   /** Interference field strength at the diver (0–1), set by the game each frame. */
   interference = 0;
   private dropout = 0;
+  /** Visor crack stage (0–2), set by the game each frame. */
+  crack = 0;
 
   constructor(scene: THREE.Scene) {
     this.spot = new THREE.SpotLight(0xdce8e2, 34, 22, FLASH_ANGLE, 0.4, 1.25);
@@ -89,12 +94,14 @@ export class Flashlight {
     this.origin.set(playerPos.x + aimDir.x * 0.65, 1.55, playerPos.z + aimDir.z * 0.65);
 
     let reach = MAX_REACH * 0.7;
-    if (aimPoint) reach = THREE.MathUtils.clamp(Math.hypot(aimPoint.x - playerPos.x, aimPoint.z - playerPos.z), MIN_REACH, MAX_REACH);
+    const maxReach = MAX_REACH * CRACK_REACH[this.crack];
+    if (aimPoint) reach = THREE.MathUtils.clamp(Math.hypot(aimPoint.x - playerPos.x, aimPoint.z - playerPos.z), MIN_REACH, maxReach);
+    reach = Math.min(reach, maxReach);
     const target = new THREE.Vector3(playerPos.x + aimDir.x * reach, 0, playerPos.z + aimDir.z * reach);
 
     this.spot.position.copy(this.origin);
     this.spot.target.position.copy(target);
-    this.spot.angle = THREE.MathUtils.lerp(FLASH_ANGLE, SCAN_ANGLE, this.scanBlend);
+    this.spot.angle = THREE.MathUtils.lerp(FLASH_ANGLE * CRACK_ANGLE[this.crack], SCAN_ANGLE, this.scanBlend);
     this.spot.color.copy(CORE).lerp(this.scanTint, this.scanBlend);
     // subtle handheld flicker
     let flick = 1 - (Math.sin(t * 37) * Math.sin(t * 11) > 0.985 ? 0.3 : 0);

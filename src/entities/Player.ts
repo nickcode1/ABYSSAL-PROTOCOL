@@ -36,6 +36,8 @@ export class Player {
   /** Movement multiplier (wading through flood water). */
   speedScale = 1;
   hurtFlash = 0;
+  /** Any knock that hurt (the game cracks the visor on hard ones). */
+  onHit?: (damage: number) => void;
   /** Screen-right / screen-down on the ground plane, so WASD follows the camera's view. */
   viewRight = new THREE.Vector2(1, 0);
   viewDown = new THREE.Vector2(0, 1);
@@ -123,5 +125,6 @@ export class Player {
     this.velocity.addScaledVector(dir, force);
     this.integrity = Math.max(0, this.integrity - damage);
     this.hurtFlash = 1.2;
+    this.onHit?.(damage);
   }
 }

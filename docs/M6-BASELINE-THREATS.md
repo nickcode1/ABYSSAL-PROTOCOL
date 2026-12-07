@@ -75,6 +75,7 @@ A new tool: a compressed-gas bolt on a line, found in the dive locker next to th
 - A hit above a threshold (drone zap, fabrication arm, thermopod bite in the dark, a breach in a hazard) cracks the visor: a hairline overlay and a narrower field of light. A second hard hit splinters it further.
 - It never kills; a full breach is still the existing checkpoint respawn.
 - **Patched automatically at any O₂ station** while you refill (Decided): no extra button, no resource, so it's a detour and never a chore.
+- **Built (step 6):** `ui/Visor.ts` plus `Flashlight.crack`. Any knock of 5+ suit damage cracks it one stage (at most one stage per 1.5 s): thermopod bites, steam vents and smokers, arcs, drone zaps and finale hits. Vitrel nips (3) and welder overheat don't. Stage 1 is a hairline running in from the upper right, with the lamp cone at 75% width and 85% reach. Stage 2 adds an impact star low on the left, splinters and rim frosting, with the cone at 55% width and 70% reach. The narrower cone also shrinks what the beam lights for drones and fauna. The cracks stay at the screen edges so the middle stays readable. One second standing at an O₂ station patches it, and so does a suit-breach respawn. The state is the run flags `visor_crack_1` and `visor_crack_2`, so it survives save/load.
 
 ### 3.5 Minimap tracker
 - Acoustic blips on the minimap for moving things within range: drones, fauna, crew walking fast. Stillness is invisible to it, which is the point.
@@ -142,7 +143,7 @@ WARDEN is installed in every run (it was put there to contain Bathys), so it mus
 | 4 | ✅ **Thermopods**: warm clustering, beam aversion, flipping under a held beam, heat immunity, blocking, bites in the dark, Databank | M | 1 | Lit aside from a corridor; held beam flips one; welder does nothing to it; bite only when unlit; cluster reads hot in THERMAL. |
 | 4b | ✅ **Harpoon**: dive-locker pickup, bolt, creature kills (glances off upright thermopods), surface haul with collision, reload, noise | M | 3, 4 | Kills a vitrel and a flipped thermopod; hauls across open floor and water; never through a sealed door or pit. |
 | 5 | ✅ **Pressure scaling** by hub stage and beats | S | 3, 4 | Stage 0 quiet; caps rise with stage; nothing spawns in your room. |
-| 6 | **Cracked visor**: overlay, narrowed light, two stages, patch | S | — | Hits crack it; patch restores; survives save/load. |
+| 6 | ✅ **Cracked visor**: overlay, narrowed light, two stages, patch | S | — | Hits crack it; patch restores; survives save/load. |
 | 7 | **Minimap tracker**: earned at sonar, blips, interference lies | S | 3 | Moving things blip, still things don't; false blips scale with field. |
 | 8 | **Crew standoff** plus med-packs (heal crew or yourself) | M | — | Each resolution path works; never the only route; Chronicle and trust react. |
 | 9 | **WARDEN baseline voice**: roles, bystander lines, debug preview | S | — | WARDEN runs unchanged; `?debug&wardenrole=bystander` plays the other set. |

@@ -35,8 +35,9 @@ import { Menus } from '../ui/Menus';
 import { RelayPuzzle } from '../ui/RelayPuzzle';
 import { Terminal } from '../ui/Terminal';
 import { Minimap } from '../ui/Minimap';
+import { Visor } from '../ui/Visor';
 import { BoardingUI, composeEnding, EndingUI } from '../ui/Boarding';
-import { esc } from '../ui/dom';
+import { $, esc } from '../ui/dom';
 import { Exterior } from '../world/Exterior';
 import type { Level } from '../world/Level';
 import type { ChunkId } from '../data/maps';
@@ -58,6 +59,8 @@ export const TOOL_SUIT = 4;
 
 /** O₂ per second while you're out in the open trench. */
 const EXTERIOR_DRAIN = 2.6;
+/** A knock doing at least this much suit damage cracks the visor (thermopod bite, vents, arcs, drone zaps; not vitrel nips). */
+const VISOR_CRACK_AT = 5;
 
 /**
  * Ambient sky/ground per wing theme (hemisphere colours and intensity). Kept high
@@ -168,6 +171,11 @@ export class Game {
   ];
 
   readonly hud = new Hud();
+  /** Cracked-visor overlay (M6 step 6). */
+  private readonly visor = new Visor($('hurt'));
+  /** Seconds since the last crack (one blow cracks one stage); seconds spent patching at an O₂ station. */
+  private crackCd = 0;
+  private patchT = 0;
   /** Persistent research Databank (survives NEW DIVE). */
   readonly databank = new Databank();
   readonly research: Research;
@@ -835,6 +843,7 @@ export class Game {
       this.rig.shake(0.15);
       if (this.state.setFlag('hint_spores')) this.state.toast('Spores! They choke your air. The pods burst when your lamp touches them — set them off from a distance, or keep the beam away.', 'warn');
     };
+    this.player.onHit = (d) => this.crackVisor(d);
     this.fauna.onNip = (from) => {
       this.player.knockback(from, 2.5, VITREL_TUNE.nipDamage);
       this.audio.nip();
@@ -1193,6 +1202,7 @@ export class Game {
       this.interference.level,
     );
     this.hud.setHurt(this.player.hurtFlash * 0.6);
+    this.updateVisor(dt);
     this.hud.setCursor(input.screen.x, input.screen.y, scanning || weld.welding);
     this.audio.update(dt);
   }
@@ -1317,6 +1327,50 @@ export class Game {
       }
   }
 
+  /** Visor crack stage from the run flags (0–2). */
+  get visorCrack(): number {
+    return this.state.has('visor_crack_2') ? 2 : this.state.has('visor_crack_1') ? 1 : 0;
+  }
+
+  /** A hard knock (at least VISOR_CRACK_AT damage) cracks the visor a stage; never more than one stage per blow. */
+  private crackVisor(damage: number): void {
+    if (damage < VISOR_CRACK_AT || this.crackCd > 0 || this.mode !== 'play') return;
+    const s = this.state;
+    const now = this.visorCrack;
+    if (now >= 2) return;
+    this.crackCd = 1.5;
+    s.setFlag(now === 0 ? 'visor_crack_1' : 'visor_crack_2');
+    this.audio.beep(1900, 0.05, 0.05, 'square');
+    this.audio.beep(1400, 0.09, 0.04, 'square');
+    s.chronicle.record('hazard', now === 0 ? 'Cracked the visor' : 'Splintered the visor', { recklessness: 1 });
+    if (s.setFlag('hint_visor'))
+      s.toast('VISOR CRACKED — your light is narrower. Any O₂ station patches it while you refill.', 'warn');
+    else if (now === 1) s.toast('Visor splintering — get to an O₂ station.', 'alert');
+  }
+
+  /** Overlay, lamp cone, and the automatic patch at an O₂ station (a second of standing there). */
+  private updateVisor(dt: number): void {
+    this.crackCd = Math.max(0, this.crackCd - dt);
+    const crack = this.visorCrack;
+    if (crack > 0 && this.mode === 'play' && this.hazards.atStation) {
+      this.patchT += dt;
+      if (this.patchT >= 1) {
+        this.patchVisor();
+        this.state.toast('Visor patched at the O₂ station.', 'success');
+        this.audio.beep(880, 0.08, 0.05, 'triangle');
+      }
+    } else this.patchT = 0;
+    const now = this.visorCrack;
+    this.flashlight.crack = now;
+    this.visor.set(now, dt);
+  }
+
+  private patchVisor(): void {
+    this.state.clearFlag('visor_crack_1');
+    this.state.clearFlag('visor_crack_2');
+    this.patchT = 0;
+  }
+
   /** Integrity hit zero: fade out, wake at the last checkpoint. World progress is kept. */
   private suitBreach(): void {
     this.mode = 'respawn';
@@ -1331,6 +1385,7 @@ export class Game {
       this.player.integrity = 100;
       this.player.oxygen = 100;
       this.player.hurtFlash = 0;
+      this.patchVisor();
       this.rig.snapTo(this.player.position);
       this.hud.fade(false);
       this.mode = 'play';
