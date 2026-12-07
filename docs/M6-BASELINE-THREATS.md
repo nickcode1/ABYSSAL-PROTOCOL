@@ -1,6 +1,6 @@
-# Milestone 6 â€” Baseline threats
+# Milestone 6 — Baseline threats
 
-Status: **Plan, decisions resolved (Â§7); ready to build.** Direction lives in [`DESIGN.md`](../DESIGN.md) Â§6 (Threats); this file is the build plan. It comes after the WARDEN-09 slice ([`M5-WARDEN-09.md`](M5-WARDEN-09.md)) and before the Trench Pathogen crisis.
+Status: **Plan, decisions resolved (§7); ready to build.** Direction lives in [`DESIGN.md`](../DESIGN.md) §6 (Threats); this file is the build plan. It comes after the WARDEN-09 slice ([`M5-WARDEN-09.md`](M5-WARDEN-09.md)) and before the Trench Pathogen crisis.
 
 ---
 
@@ -34,14 +34,14 @@ Only WARDEN-09 exists as a crisis today, so the "crisis changes behaviour" hooks
 
 | Threat | Sight | Hearing | Heat | Light |
 |---|---|---|---|---|
-| Lockdown drone | cone, doubles with your lamp | yes | close range | â€” |
-| Vitrel | short, any direction | footsteps, splashing | â€” | **drawn to it** |
+| Lockdown drone | cone, doubles with your lamp | yes | close range | — |
+| Vitrel | short, any direction | footsteps, splashing | — | **drawn to it** |
 | Thermopod | none | vibration (dashes) | **drawn to warmth** | **flees the beam** |
 
 Pingers lure anything that hears.
 
 ### 3.2 Trench fauna
-Original creatures with scientific names (Vance's Databank entries use both), small and sparse: 3â€“6 alive at once in the whole station. Each has a **weakness** to one kind of tool and shrugs off another, so the right tool matters more than the attack.
+Original creatures with scientific names (Vance's Databank entries use both), small and sparse: 3–6 alive at once in the whole station. Each has a **weakness** to one kind of tool and shrugs off another, so the right tool matters more than the attack.
 
 - ***Vitrelis photophaga*** ("vitrel", *glass light-eater*): finger-length, translucent, eel-like, in loose schools of three to five. Washed in through flooded locks. They drift toward light and movement and nip on contact (a little integrity each). Lamp off and stand still and they lose interest; a pinger pulls them away. Live in the exterior trench, the flooded dock and shallow water.
   - **Weak to heat**: a welder discharge kills every vitrel in its burst. The harpoon kills one.
@@ -58,7 +58,7 @@ A new tool: a compressed-gas bolt on a line, found in the dive locker next to th
 - **Cost**: a short reload, and the line is loud (drones and fauna hear the shot and the haul).
 - It sits in the tool row as slot 4, after the tether (the tether keeps magnets, plates and drones; the harpoon is for flesh and walls).
 - **Spawning**: seeded per run in their habitats, topped up on escalation beats (hub stage), never respawning in a room you are standing in. Each type has a Databank entry; scanning a live one is a risky research target.
-- **No giveaways**: both types exist in every run. A crisis may change how they behave (Â§3.6), never whether they appear.
+- **No giveaways**: both types exist in every run. A crisis may change how they behave (§3.6), never whether they appear.
 
 ### 3.3 Crew under strain
 - **Standoffs**: one crew member per run (seeded, from those marked *frightened* or *compromised*) barricades a room or blocks a route at an escalation beat: a welded hatch, a shoved-over crate stack, a stun baton raised. You resolve it by **talking** (trust threshold), **showing evidence** (a confirmed journal entry that answers their fear), **another route** (every standoff blocks a shortcut, never the only path), or as a last resort a **welder stun** (they drop, trust falls hard, and the Chronicle remembers). Never combat.
@@ -68,7 +68,7 @@ A new tool: a compressed-gas bolt on a line, found in the dive locker next to th
 ### 3.4 Cracked visor
 - A hit above a threshold (drone zap, fabrication arm, thermopod bite in the dark, a breach in a hazard) cracks the visor: a hairline overlay and a narrower field of light. A second hard hit splinters it further.
 - It never kills; a full breach is still the existing checkpoint respawn.
-- **Patched automatically at any Oâ‚‚ station** while you refill (Decided): no extra button, no resource, so it's a detour and never a chore.
+- **Patched automatically at any O₂ station** while you refill (Decided): no extra button, no resource, so it's a detour and never a chore.
 
 ### 3.5 Minimap tracker
 - Acoustic blips on the minimap for moving things within range: drones, fauna, crew walking fast. Stillness is invisible to it, which is the point.
@@ -127,20 +127,20 @@ WARDEN is installed in every run (it was put there to contain Bathys), so it mus
 
 | # | Step | Size | Depends on | Check |
 |---|---|---|---|---|
-| 1 | ✅ **Senses refactor**: `Senses.ts`, drones on it, no behaviour change | S | â€” | Drone behaviour unchanged (lamp cone, hearing, pinger lure, alarm). |
-| 2 | **Threat registry and validator rules** | S | â€” | `npm run validate` passes with the new rules; a deliberately crisis-only threat fails it. |
+| 1 | ✅ **Senses refactor**: `Senses.ts`, drones on it, no behaviour change | S | — | Drone behaviour unchanged (lamp cone, hearing, pinger lure, alarm). |
+| 2 | **Threat registry and validator rules** | S | — | `npm run validate` passes with the new rules; a deliberately crisis-only threat fails it. |
 | 3 | **Vitrels**: schools, light attraction, nips, heat weakness (welder kills the burst), Databank | M | 1 | Lamp off and still loses them; a pinger pulls them; one discharge kills the school in its burst. |
 | 4 | **Thermopods**: warm clustering, beam aversion, flipping under a held beam, heat immunity, blocking, bites in the dark, Databank | M | 1 | Lit aside from a corridor; held beam flips one; welder does nothing to it; bite only when unlit; cluster reads hot in THERMAL. |
 | 4b | **Harpoon**: dive-locker pickup, bolt, creature kills (glances off upright thermopods), surface haul with collision, reload, noise | M | 3, 4 | Kills a vitrel and a flipped thermopod; hauls across open floor and water; never through a sealed door or pit. |
 | 5 | **Pressure scaling** by hub stage and beats | S | 3, 4 | Stage 0 quiet; caps rise with stage; nothing spawns in your room. |
-| 6 | **Cracked visor**: overlay, narrowed light, two stages, patch | S | â€” | Hits crack it; patch restores; survives save/load. |
+| 6 | **Cracked visor**: overlay, narrowed light, two stages, patch | S | — | Hits crack it; patch restores; survives save/load. |
 | 7 | **Minimap tracker**: earned at sonar, blips, interference lies | S | 3 | Moving things blip, still things don't; false blips scale with field. |
-| 8 | **Crew standoff** plus med-packs (heal crew or yourself) | M | â€” | Each resolution path works; never the only route; Chronicle and trust react. |
-| 9 | **WARDEN baseline voice**: roles, bystander lines, debug preview | S | â€” | WARDEN runs unchanged; `?debug&wardenrole=bystander` plays the other set. |
+| 8 | **Crew standoff** plus med-packs (heal crew or yourself) | M | — | Each resolution path works; never the only route; Chronicle and trust react. |
+| 9 | **WARDEN baseline voice**: roles, bystander lines, debug preview | S | — | WARDEN runs unchanged; `?debug&wardenrole=bystander` plays the other set. |
 | 10 | **Fauna tells for WARDEN** wired as evidence sources | S | 2, 3 | Validator passes; a live tell reads positive under the right mode. |
 | 11 | **Polish**: sounds, Databank art, screenshots, a run per WARDEN variant | S | all | Review screenshots; each variant still plays end to end. |
 
-Suggested order: 1 â†’ 2 â†’ 3 â†’ 4 â†’ 4b â†’ 5 â†’ 6 â†’ 7 â†’ 9 â†’ 10 â†’ 8 â†’ 11.
+Suggested order: 1 → 2 → 3 → 4 → 4b → 5 → 6 → 7 → 9 → 10 → 8 → 11.
 
 ## 6. Risks
 
@@ -155,8 +155,8 @@ Suggested order: 1 â†’ 2 â†’ 3 â†’ 4 â†’ 4b â†’ 5 â†
 | # | Question | Decision |
 |---|---|---|
 | Q1 | Fauna names | Scientific-style names for original creatures: ***Vitrelis photophaga*** ("vitrel") and ***Thermopoda erebensis*** ("thermopod"). Still open to renaming. |
-| Q2 | Fighting small creatures | Each creature has a **weakness** to one kind of tool and shrugs off another (vitrel: weak to heat; thermopod: weak to light, which flips it for the kill). Plus a new **harpoon**: kills small creatures, and fired into a surface it hauls Vance across (Â§3.2b). |
+| Q2 | Fighting small creatures | Each creature has a **weakness** to one kind of tool and shrugs off another (vitrel: weak to heat; thermopod: weak to light, which flips it for the kill). Plus a new **harpoon**: kills small creatures, and fired into a surface it hauls Vance across (§3.2b). |
 | Q3 | Treatment | A med-pack from the fabricator (once Rostova is free) heals injured crew **or Vance**. |
 | Q4 | Minimap tracker | Earned at the sonar console after North power. |
-| Q5 | Visor patch | Automatic at any Oâ‚‚ station while refilling; never a chore. |
+| Q5 | Visor patch | Automatic at any O₂ station while refilling; never a chore. |
 | Q6 | Standoffs per run | One, seeded, at an escalation beat. |
