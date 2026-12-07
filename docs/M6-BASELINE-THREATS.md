@@ -1,4 +1,4 @@
-﻿# Milestone 6 â€” Baseline threats
+# Milestone 6 â€” Baseline threats
 
 Status: **Plan, decisions resolved (Â§7); ready to build.** Direction lives in [`DESIGN.md`](../DESIGN.md) Â§6 (Threats); this file is the build plan. It comes after the WARDEN-09 slice ([`M5-WARDEN-09.md`](M5-WARDEN-09.md)) and before the Trench Pathogen crisis.
 
